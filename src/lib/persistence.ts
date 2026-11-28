@@ -16,6 +16,10 @@ import {
 } from "@/lib/config";
 import { isTauriRuntime } from "@/lib/utils";
 import {
+  MARK_WIDGET_SNAPSHOT_FILE,
+  buildMarkWidgetSnapshot,
+} from "@/lib/mark-widget";
+import {
   WIDGET_SNAPSHOT_FILE,
   buildWidgetSnapshot,
 } from "@/lib/widget-snapshot";
@@ -125,11 +129,22 @@ export async function persistWidgetSnapshot(config: AppConfig): Promise<void> {
   if (!isTauriRuntime()) return;
   const generation = ++snapshotGeneration;
   try {
-    const snapshot = await buildWidgetSnapshot(config);
+    const now = new Date();
+    const snapshot = await buildWidgetSnapshot(config, now);
     if (generation !== snapshotGeneration) return;
     await writeTextFile(WIDGET_SNAPSHOT_FILE, JSON.stringify(snapshot), {
       baseDir: BaseDirectory.AppConfig,
     });
+    if (generation !== snapshotGeneration) return;
+    try {
+      const marks = await buildMarkWidgetSnapshot(config, now);
+      if (generation !== snapshotGeneration) return;
+      await writeTextFile(MARK_WIDGET_SNAPSHOT_FILE, JSON.stringify(marks), {
+        baseDir: BaseDirectory.AppConfig,
+      });
+    } catch {
+      // 此刻快照已经落盘。纪念日这份下次保存或打开应用时再写。
+    }
     if (generation !== snapshotGeneration) return;
     notifyHomeWidget();
   } catch {
