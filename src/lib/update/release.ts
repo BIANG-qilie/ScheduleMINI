@@ -100,6 +100,7 @@ function hasUpdateFeedOverride() {
 /** GitHub Releases API。镜像清单失败时用它。 */
 export async function fetchGithubLatestRelease(fetchImpl: typeof fetch = fetch) {
   const res = await fetchImpl(RELEASE_FEED_URL, {
+    cache: "no-store",
     headers: { Accept: "application/vnd.github+json" },
   });
   if (!res.ok) throw new Error(`检查更新失败（${res.status}）`);

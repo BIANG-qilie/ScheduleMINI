@@ -180,7 +180,8 @@ jobs:
           gh release view "v${VERSION}" --json assets --jq '.assets[].name' | grep -qx latest.json
 
   # GitHub Release 已经发布之后才上传镜像。密钥没配齐就跳过；
-  # 密钥在且上传失败则本 job 失败（没有 continue-on-error），前面的 Release 资产仍留在 GitHub。
+  # 密钥在且上传失败，或两个清单的公共缓存头不是短缓存，则本 job 失败（没有 continue-on-error）。
+  # 前面的 Release 资产仍留在 GitHub。
   # 预发布/含连字符标签（如 v0.3.0-beta.1）不写 Sealos latest，避免盖掉正式版。
   mirror:
     if: ${{ !contains(github.ref_name, '-') }}
@@ -245,6 +246,7 @@ jobs:
             "$MIRROR_PUBLIC_BASE" "$VERSION" "$(basename "$apk")" "$sha" assets/notes.md \
             assets/android-latest.json
           prefix="schedulemini/v${VERSION}"
+          manifest_cache=$(node scripts/mirror-cache.mjs header)
           for f in assets/*; do
             base=$(basename "$f")
             case "$base" in
@@ -256,9 +258,10 @@ jobs:
               "attachment; filename=\"${base}\""
           done
           mirror_s3_put "schedulemini/latest.json" assets/mirror-latest.json \
-            "application/json" "no-cache"
+            "application/json" "$manifest_cache"
           mirror_s3_put "schedulemini/android-latest.json" assets/android-latest.json \
-            "application/json" "no-cache"
+            "application/json" "$manifest_cache"
+          node scripts/mirror-cache.mjs check "$MIRROR_PUBLIC_BASE"
           echo "mirrored ${prefix} and schedulemini/latest.json schedulemini/android-latest.json"
 
   # 新 workflow 文件在合进 main 之前不能单独 workflow_dispatch。

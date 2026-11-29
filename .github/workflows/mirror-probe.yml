@@ -1,6 +1,7 @@
 name: Mirror probe
 
 # 手动往 Sealos 桶放一个小文本并确认公共地址返回 200，然后删掉。
+# 同时核对 latest.json 与 android-latest.json 的公共缓存头。
 # 不发布、不改版本。静态站根路径没有 index.html，本来就会 404。
 # 这个文件合进 main 之后才能从 Actions 里点运行；合入前用 Release workflow 的 probe_only。
 on:

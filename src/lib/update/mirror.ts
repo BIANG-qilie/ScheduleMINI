@@ -68,6 +68,7 @@ export async function fetchAndroidMirror(
 ): Promise<ReleaseInfo | null> {
   try {
     const res = await fetchImpl(ANDROID_MIRROR_MANIFEST_URL, {
+      cache: "no-store",
       signal: AbortSignal.timeout(MIRROR_FETCH_TIMEOUT_MS),
     });
     if (!res.ok) return null;
