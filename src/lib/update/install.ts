@@ -59,12 +59,18 @@ async function openExternal(url: string) {
   }
 }
 
+/** 只加在清单检查上。插件会把 check 的头复制到安装包下载，下载时再清掉。 */
+const UPDATER_MANIFEST_HEADERS = {
+  "Cache-Control": "no-store",
+  Pragma: "no-cache",
+};
+
 async function installDesktop(
   release: ReleaseInfo,
   onEvent: (e: InstallEvent) => void,
 ) {
   const { check } = await import("@tauri-apps/plugin-updater");
-  const update = await check();
+  const update = await check({ headers: UPDATER_MANIFEST_HEADERS });
   if (!update) {
     // Release 未附带当前平台的签名包时改为打开发布页
     await openExternal(release.htmlUrl);
@@ -73,16 +79,19 @@ async function installDesktop(
   }
   let total = 0;
   let done = 0;
-  await update.downloadAndInstall((e) => {
-    if (e.event === "Started") total = e.data.contentLength ?? 0;
-    if (e.event === "Progress") {
-      done += e.data.chunkLength;
-      onEvent({
-        kind: "progress",
-        percent: total ? Math.round((done / total) * 100) : null,
-      });
-    }
-  });
+  await update.downloadAndInstall(
+    (e) => {
+      if (e.event === "Started") total = e.data.contentLength ?? 0;
+      if (e.event === "Progress") {
+        done += e.data.chunkLength;
+        onEvent({
+          kind: "progress",
+          percent: total ? Math.round((done / total) * 100) : null,
+        });
+      }
+    },
+    { headers: {} },
+  );
   const { relaunch } = await import("@tauri-apps/plugin-process");
   await relaunch();
 }

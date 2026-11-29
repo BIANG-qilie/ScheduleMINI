@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 上传一个小文本，确认公共 URL 是 200，然后从桶里删掉。
+# 接着核对两个更新清单的公共 Cache-Control / Expires，头不对就失败。
 # 需要 MIRROR_S3_* 与 AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY。不打印密钥。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -53,3 +54,4 @@ fi
 echo "probe object deleted"
 after=$(curl -sS --max-time 30 -o /dev/null -w "%{http_code}" "$public_url" || true)
 echo "probe_http_status_after_delete=${after}"
+node scripts/mirror-cache.mjs check "$MIRROR_PUBLIC_BASE"
