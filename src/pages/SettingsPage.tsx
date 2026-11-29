@@ -932,6 +932,7 @@ export function SettingsPage() {
               </Button>
               <select
                 className="h-8 rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] px-3 text-xs"
+                aria-label="改标签"
                 defaultValue=""
                 onChange={(e) => {
                   const tag = e.target.value as ScheduleTag;
@@ -951,6 +952,7 @@ export function SettingsPage() {
               </select>
               <select
                 className="h-8 rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] px-3 text-xs"
+                aria-label="改归属"
                 defaultValue=""
                 onChange={(e) => {
                   const owner = e.target.value as ItemOwner;

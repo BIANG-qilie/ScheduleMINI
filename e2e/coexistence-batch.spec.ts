@@ -63,10 +63,7 @@ test.describe("批量操作", () => {
       .locator('input[type="checkbox"]')
       .check();
     await expect(page.getByText(/已选 2/)).toBeVisible();
-    await page
-      .locator("select")
-      .filter({ has: page.locator('option[value="shared"]') })
-      .selectOption("shared");
+    await page.getByRole("combobox", { name: "改归属" }).selectOption("shared");
     await expect(
       page.locator("li").filter({ hasText: "批量甲" }).getByText("共同"),
     ).toBeVisible();
