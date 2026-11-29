@@ -21,6 +21,8 @@
 }
 -keep class com.desktop.schedule.widget.ScheduleWidgetProvider { *; }
 -keep class com.desktop.schedule.widget.ScheduleWidgetConfigureActivity { *; }
+-keep class com.desktop.schedule.widget.MarkWidgetProvider { *; }
+-keep class com.desktop.schedule.widget.MarkWidgetConfigureActivity { *; }
 
 # Uncomment this to preserve the line number information for
 # debugging stack traces.

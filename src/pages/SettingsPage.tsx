@@ -109,6 +109,7 @@ import {
   scheduleDeleteMessage,
   schedulesDeleteMessage,
 } from "@/lib/countdown";
+import { markToolsTarget } from "@/lib/mark-widget";
 import { cn } from "@/lib/utils";
 
 const emptyDraft = (): Draft => {
@@ -282,11 +283,27 @@ export function SettingsPage() {
 
   useEffect(() => {
     const openNow = () => setPhoneTab("now");
+    const openMark = (kind: string, id: string) => {
+      const target = markToolsTarget(kind, id);
+      if (!target) return;
+      setToolsRoute(target);
+      setPhoneTab("tools");
+      setToolsOpen(true);
+    };
     window.__scheduleOpenNow = openNow;
+    window.__scheduleOpenMark = openMark;
     if (window.SmWidget?.consumeOpenNow?.()) openNow();
+    const pending = window.SmWidget?.consumeOpenMark?.() ?? "";
+    if (pending) {
+      const cut = pending.indexOf("\t");
+      if (cut > 0) openMark(pending.slice(0, cut), pending.slice(cut + 1));
+    }
     return () => {
       if (window.__scheduleOpenNow === openNow) {
         window.__scheduleOpenNow = undefined;
+      }
+      if (window.__scheduleOpenMark === openMark) {
+        window.__scheduleOpenMark = undefined;
       }
     };
   }, []);

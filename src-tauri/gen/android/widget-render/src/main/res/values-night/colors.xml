@@ -7,4 +7,6 @@
     <color name="widget_muted">#B5A796</color>
     <color name="widget_faint">#857868</color>
     <color name="widget_seal">#D98A74</color>
+    <color name="widget_rose">#E7B2AC</color>
+    <color name="widget_rose_line">#A14B45</color>
 </resources>

@@ -8,4 +8,15 @@
     <string name="widget_mode_self">自己</string>
     <string name="widget_mode_partner">对方</string>
     <string name="widget_mode_both">双方</string>
+    <string name="widget_mark_name">纪念日和倒数日</string>
+    <string name="widget_mark_description">一个纪念日，或一个倒数日</string>
+    <string name="widget_mark_config_title">这个小部件看哪一件</string>
+    <string name="widget_mark_section_anniversary">纪念日</string>
+    <string name="widget_mark_section_countdown">倒数日</string>
+    <string name="widget_mark_empty_anniversary">还没有纪念日</string>
+    <string name="widget_mark_empty_countdown">还没有倒数日</string>
+    <string name="widget_mark_stale">打开小日程更新</string>
+    <string name="widget_mark_during">进行中</string>
+    <string name="widget_mark_save">放上桌面</string>
+    <string name="widget_mark_done">完成</string>
 </resources>
