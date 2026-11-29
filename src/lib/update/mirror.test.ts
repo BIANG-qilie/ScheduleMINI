@@ -143,6 +143,16 @@ describe("fetchLatestRelease", () => {
     }
   });
 
+  it("读镜像清单和 GitHub 回退都绕过 HTTP 缓存", async () => {
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(init?.cache).toBe("no-store");
+      if (String(url) === ANDROID_MIRROR_MANIFEST_URL) return new Response("", { status: 404 });
+      return new Response(JSON.stringify(githubRelease), { status: 200 });
+    });
+    await fetchLatestRelease(fetchImpl as unknown as typeof fetch);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("GitHub 也失败时抛出检查更新错误", async () => {
     const fetchImpl = vi.fn(async (url: string) => {
       if (String(url) === ANDROID_MIRROR_MANIFEST_URL) return new Response("", { status: 404 });

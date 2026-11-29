@@ -202,6 +202,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: a309abcf50477d1909fbd0c4fba3c3365beac3eb
+      # 应用源码固定在已点过的提交。清单缓存头用这次工作流里的检查脚本。
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+          path: mirror-cache-src
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -248,6 +253,7 @@ jobs:
           node scripts/mirror-manifests.mjs rewrite-latest \
             assets/latest.json "$MIRROR_PUBLIC_BASE" "$VERSION" assets/mirror-latest.json
           prefix="schedulemini/v${VERSION}"
+          manifest_cache=$(node mirror-cache-src/scripts/mirror-cache.mjs header)
           shopt -s nullglob
           for f in assets/*; do
             base=$(basename "$f")
@@ -263,7 +269,8 @@ jobs:
               "attachment; filename=\"${base}\""
           done
           mirror_s3_put "schedulemini/latest.json" assets/mirror-latest.json \
-            "application/json" "no-cache"
+            "application/json" "$manifest_cache"
+          node mirror-cache-src/scripts/mirror-cache.mjs check "$MIRROR_PUBLIC_BASE"
           echo "mirrored desktop objects under ${prefix} and schedulemini/latest.json"
           curl -fsSL -o /tmp/sealos-apk "${MIRROR_PUBLIC_BASE}/schedulemini/v0.3.0/ScheduleMINI-0.3.0-universal.apk"
           echo "e1a396e18501871800e3e85c51ad8daa6521b1da8de33bca1daf821309294eae  /tmp/sealos-apk" | sha256sum -c

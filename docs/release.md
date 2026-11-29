@@ -53,5 +53,24 @@ base64 -w0 schedulemini-release.jks   # macOS: base64 -i schedulemini-release.jk
 
 1. 改版本号并提交（见上），合入 `main`。
 2. `git tag v0.3.0 && git push origin v0.3.0`。
-3. `Release` workflow 构建 Windows（NSIS/MSI）与 macOS（universal）并发布 Release，附 `latest.json`；随后构建安卓 `ScheduleMINI-<版本>-universal.apk` 上传到同一 Release。五个已有密钥（`MIRROR_S3_ENDPOINT`、`MIRROR_S3_BUCKET`、`MIRROR_PUBLIC_BASE`、`MIRROR_S3_ACCESS_KEY`、`MIRROR_S3_SECRET_KEY`）齐全时，再把这些安装包和签名文件同步到镜像：`schedulemini/v<版本>/` 放文件，`schedulemini/latest.json` 只改下载地址、不动 `signature`，`schedulemini/android-latest.json` 带版本、APK 地址、sha256 和说明。密钥缺了就跳过镜像；密钥在且上传失败则这个 job 失败，GitHub Release 本身已经发出来了。
+3. `Release` workflow 构建 Windows（NSIS/MSI）与 macOS（universal）并发布 Release，附 `latest.json`；随后构建安卓 `ScheduleMINI-<版本>-universal.apk` 上传到同一 Release。五个已有密钥（`MIRROR_S3_ENDPOINT`、`MIRROR_S3_BUCKET`、`MIRROR_PUBLIC_BASE`、`MIRROR_S3_ACCESS_KEY`、`MIRROR_S3_SECRET_KEY`）齐全时，再把这些安装包和签名文件同步到镜像：`schedulemini/v<版本>/` 放文件，`schedulemini/latest.json` 只改下载地址、不动 `signature`，`schedulemini/android-latest.json` 带版本、APK 地址、sha256 和说明。密钥缺了就跳过镜像；密钥在且上传失败，或两个清单的公共缓存头不是短缓存，则这个 job 失败，GitHub Release 本身已经发出来了。
 4. Release 说明写在 workflow 的 `releaseBody` 里，前几行会出现在更新弹窗。GitHub 发布完成后客户端就能检测到；镜像上的两个 json 要等安装包传完才写。
+
+## 清单缓存
+
+`schedulemini/latest.json` 和 `schedulemini/android-latest.json` 上传时写入 `Cache-Control: public, max-age=0, must-revalidate`。`schedulemini/v<版本>/` 里的安装包仍是 `public, max-age=31536000, immutable`。
+
+上传结束后，工作流请求这两个公共地址，核对响应里的 `Cache-Control` 和 `Expires`。`no-cache`、`no-store`，或同时带 `max-age=0` 与 `must-revalidate`，才算通过。十年 `max-age`，或 `Expires` 落在 2037 年，镜像同步失败。只看到 HTTP 200 不算通过。手动探测（`mirror-probe`）同样会核对这两个地址。
+
+发版后可以再查一次：
+
+```bash
+curl -sSI https://static-host-e3n8jbll-schedulemini.sealosgzg.site/schedulemini/latest.json
+curl -sSI https://static-host-e3n8jbll-schedulemini.sealosgzg.site/schedulemini/android-latest.json
+```
+
+响应应带 `cache-control: public, max-age=0, must-revalidate`，并且没有 `Expires: Thu, 31 Dec 2037 23:55:55 GMT`。
+
+Sealos 静态托管的控制台缓存策略是前提，包括这两个 JSON 路径上的 nginx 精确 location。关掉静态托管再打开，会按模板重建站点，自定义 location 会被清掉。
+
+已经缓存过 0.3.0 清单的客户端不会自己恢复。应用内检查走 WebView 的 `fetch`，默认缓存会一直用那份带长期 `Expires` 的响应。清单请求改成 `cache: "no-store"` 只影响包含该改动的版本。桌面安装器读 `latest.json` 时用 reqwest，没有这份本地 HTTP 缓存；检查请求带 `Cache-Control: no-store`，下载版本化安装包时不带这个请求头。
