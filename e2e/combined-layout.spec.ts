@@ -183,6 +183,23 @@ function stressConfig() {
         tag: "life",
         owner,
       })),
+      // 学习 90 分钟：日列里仍是卡片。三条叠在一起，窄到放不下就收成 +N。
+      ...[
+        ["stack-a", "15:00", "16:30", "叠甲", "self"],
+        ["stack-b", "15:10", "16:40", "叠乙", "partner"],
+        ["stack-c", "15:20", "16:50", "叠丙", "shared"],
+      ].map(([id, start, end, title, owner]) => ({
+        ...stamp,
+        id,
+        start,
+        end,
+        title,
+        weekdays: [],
+        recurrence: "once" as const,
+        date: "2026-10-19",
+        tag: "study" as const,
+        owner,
+      })),
     ],
   };
 }
@@ -234,6 +251,12 @@ async function swatch(root: Locator) {
   return root
     .locator("span.rounded-full")
     .first()
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
+}
+
+async function dotColor(root: Locator) {
+  return root
+    .locator("[data-replay-dot]")
     .evaluate((el) => getComputedStyle(el).backgroundColor);
 }
 
@@ -416,17 +439,27 @@ test.describe("手机宽", () => {
     const sun = day("2026-10-18");
 
     await expect(wed.locator("[data-block]")).toHaveCount(0);
-    await expect(tue.locator('[data-block="card"]')).toHaveCount(1);
-    await expect(tue.getByText("单独", { exact: true })).toBeVisible();
+    // 不超过 60 分钟的一次性安排在日列走圆点，标题和归属色仍在。
+    const solo = tue.locator('[data-block="replay-chip"][data-item-id="solo"]');
+    await expect(solo).toHaveCount(1);
+    await expect(tue.locator('[data-block="card"]')).toHaveCount(0);
+    await solo.scrollIntoViewIfNeeded();
+    await expect(solo).toContainText("单独");
+    expect(await dotColor(solo)).toBe(SELF);
     await expect(mon.locator('[data-item-id="night"]')).not.toHaveCount(0);
     await expect(tue.locator('[data-item-id="night"]')).toHaveCount(0);
 
-    expect(await borderStyle(mon.locator('[data-block="card"]', { hasText: "晨读" }))).toBe("solid");
-    expect(await borderStyle(mon.locator('[data-block="card"]', { hasText: "临时" }))).toBe("dashed");
-    expect(await borderStyle(mon.locator('[data-block="card"]', { hasText: "代课" }))).toBe("dashed");
-    expect(await swatch(mon.locator('[data-block="card"]', { hasText: "晨读" }))).toBe(SELF);
-    expect(await swatch(mon.locator('[data-block="card"]', { hasText: "临时" }))).toBe(PARTNER);
-    expect(await swatch(mon.locator('[data-block="card"]', { hasText: "代课" }))).toBe(SHARED);
+    const read = mon.locator('[data-block="card"]', { hasText: "晨读" });
+    expect(await borderStyle(read)).toBe("solid");
+    expect(await swatch(read)).toBe(SELF);
+    const temp = mon.locator('[data-block="replay-chip"][data-item-id="once-temp"]');
+    const swap = mon.locator('[data-block="replay-chip"][data-item-id="swap"]');
+    await expect(temp).toHaveCount(1);
+    await expect(swap).toHaveCount(1);
+    await expect(mon.locator('[data-block="card"]', { hasText: "临时" })).toHaveCount(0);
+    await expect(mon.locator('[data-block="card"]', { hasText: "代课" })).toHaveCount(0);
+    expect(await dotColor(temp)).toBe(PARTNER);
+    expect(await dotColor(swap)).toBe(SHARED);
 
     for (const section of [fri, sat, sun]) {
       await expect(section.locator('[data-block="band"][data-item-id="span"]')).toHaveCount(1);
@@ -441,8 +474,18 @@ test.describe("手机宽", () => {
       fri.locator('[data-block="band-label"]', { hasText: "长通话" }),
       fri.locator("[data-day-header]"),
     );
+    // 周五这叠要么超过一小时走淡底，要么不超过一小时走圆点，都不收进 +N。
+    await expect(fri.locator('[data-block="pill"]')).toHaveCount(0);
+    await expect(fri.locator('[data-block="card"]')).toHaveCount(0);
+    await expect(fri.locator('[data-block="band"][data-item-id="math"]')).toHaveCount(1);
+    await expect(fri.locator('[data-block="replay-chip"][data-item-id="piano"]')).toHaveCount(1);
 
-    const pill = fri.locator('[data-block="pill"]');
+    const overflowDay = day("2026-10-19");
+    const kept = overflowDay.locator('[data-block="card"]', { hasText: "叠甲" });
+    await expect(kept).toHaveCount(1);
+    expect(await borderStyle(kept)).toBe("dashed");
+    expect(await swatch(kept)).toBe(SELF);
+    const pill = overflowDay.locator('[data-block="pill"]');
     await expect(pill).toHaveCount(1);
     await pill.scrollIntoViewIfNeeded();
     const pillBox = await pill.boundingBox();

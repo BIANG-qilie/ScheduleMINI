@@ -56,14 +56,16 @@ test.describe("手机此刻", () => {
     await expect(page.getByRole("heading", { name: "对方" })).toBeVisible();
     await expect(page.getByRole("textbox")).toHaveCount(0);
 
+    await page.getByRole("button", { name: "小工具", exact: true }).click();
     await page.getByRole("button", { name: "设置", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "设置" });
     await dialog.getByRole("tab", { name: "我们" }).click();
     await dialog.getByLabel("称呼").fill("宝宝");
-    await expect(page.getByRole("heading", { name: "宝宝" })).toBeVisible();
     await dialog.getByRole("button", { name: "关闭", exact: true }).click();
     await expect(dialog).toBeHidden();
+    await page.getByRole("button", { name: "此刻", exact: true }).click();
     await expect(page.getByRole("heading", { name: "宝宝" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "对方" })).toHaveCount(0);
     await expect(page.getByRole("textbox")).toHaveCount(0);
   });
 });
