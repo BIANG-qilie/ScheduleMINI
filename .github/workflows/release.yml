@@ -33,14 +33,12 @@ jobs:
             exit 0
           fi
           printf '%s\n' \
-            '- 小窗如果停在屏幕外面，打开时会回到屏幕里' \
-            '- 导航第五格是小工具，里面有纪念日、倒数日、设置' \
-            '- 纪念日可按年循环，显示第几次和还有多少天；不循环则显示距今或还有多少天' \
-            '- 日程可设为倒数日，展示页按天、小时、分、秒四列显示；周视图和列表标倒数ing' \
-            '- 周视图里较短的安排是胶囊，较长的是一段淡底' \
+            '- 安卓主屏幕可以添加「纪念日和倒数日」小组件，和「此刻」分开' \
+            '- 添加时从纪念日，或已经设为倒数日的日程里选一件；可以放多枚，各钉一件' \
+            '- 检查更新不再沿用本地缓存的旧清单' \
             > /tmp/release-notes.md
           gh release create "$TAG" \
-            --title "小日程 v0.3.1" \
+            --title "小日程 v${VERSION}" \
             --target "$GITHUB_SHA" \
             --notes-file /tmp/release-notes.md
       - uses: actions/setup-node@v4
@@ -102,7 +100,10 @@ jobs:
       - name: Asset name pattern
         id: names
         shell: bash
-        run: echo "pattern=ScheduleMINI-$(node -p "require('./package.json').version")-[arch][setup][ext]" >> "$GITHUB_OUTPUT"
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "pattern=ScheduleMINI-${VERSION}-[arch][setup][ext]" >> "$GITHUB_OUTPUT"
+          echo "release_name=小日程 v${VERSION}" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:
@@ -115,13 +116,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: 小日程 v0.3.1
+          releaseName: ${{ steps.names.outputs.release_name }}
           releaseBody: |
-            - 小窗如果停在屏幕外面，打开时会回到屏幕里
-            - 导航第五格是小工具，里面有纪念日、倒数日、设置
-            - 纪念日可按年循环，显示第几次和还有多少天；不循环则显示距今或还有多少天
-            - 日程可设为倒数日，展示页按天、小时、分、秒四列显示；周视图和列表标倒数ing
-            - 周视图里较短的安排是胶囊，较长的是一段淡底
+            - 安卓主屏幕可以添加「纪念日和倒数日」小组件，和「此刻」分开
+            - 添加时从纪念日，或已经设为倒数日的日程里选一件；可以放多枚，各钉一件
+            - 检查更新不再沿用本地缓存的旧清单
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
@@ -144,7 +143,10 @@ jobs:
       - name: Asset name pattern
         id: names
         shell: bash
-        run: echo "pattern=ScheduleMINI-$(node -p "require('./package.json').version")-[arch][setup][ext]" >> "$GITHUB_OUTPUT"
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "pattern=ScheduleMINI-${VERSION}-[arch][setup][ext]" >> "$GITHUB_OUTPUT"
+          echo "release_name=小日程 v${VERSION}" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -159,13 +161,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: 小日程 v0.3.1
+          releaseName: ${{ steps.names.outputs.release_name }}
           releaseBody: |
-            - 小窗如果停在屏幕外面，打开时会回到屏幕里
-            - 导航第五格是小工具，里面有纪念日、倒数日、设置
-            - 纪念日可按年循环，显示第几次和还有多少天；不循环则显示距今或还有多少天
-            - 日程可设为倒数日，展示页按天、小时、分、秒四列显示；周视图和列表标倒数ing
-            - 周视图里较短的安排是胶囊，较长的是一段淡底
+            - 安卓主屏幕可以添加「纪念日和倒数日」小组件，和「此刻」分开
+            - 添加时从纪念日，或已经设为倒数日的日程里选一件；可以放多枚，各钉一件
+            - 检查更新不再沿用本地缓存的旧清单
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
