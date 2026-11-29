@@ -1,5 +1,10 @@
 import { existsSync, statSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function openPhoneSettings(page: Page) {
+  await page.getByRole("button", { name: "小工具", exact: true }).click();
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+}
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -18,8 +23,10 @@ test.describe("手机宽度", () => {
       page.getByRole("button", { name: "列表", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "设置", exact: true }),
+      page.getByRole("button", { name: "小工具", exact: true }),
     ).toBeVisible();
+    await openPhoneSettings(page);
+    await expect(page.getByRole("dialog", { name: "设置" })).toBeVisible();
   });
 
   test("新建后列表直接看到备注", async ({ page }) => {
@@ -48,7 +55,7 @@ test.describe("手机宽度", () => {
 
   test("设置仍是我们、显示、数据", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await openPhoneSettings(page);
     const dialog = page.getByRole("dialog", { name: "设置" });
     await expect(dialog.getByRole("tab", { name: "我们" })).toBeVisible();
     await expect(dialog.getByRole("tab", { name: "显示" })).toBeVisible();
