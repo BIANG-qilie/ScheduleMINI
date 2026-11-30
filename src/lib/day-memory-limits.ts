@@ -6,7 +6,7 @@ export const DAY_MEMORY_NOTE_MAX = 80;
 export const DAY_MEMORY_PHOTO_MAX_BYTES = 320 * 1024;
 export const DAY_MEMORY_DAY_MAX_BYTES =
   DAY_MEMORY_PHOTO_LIMIT * DAY_MEMORY_PHOTO_MAX_BYTES;
-/** 一次加密推送里全部照片字节的上限。超出的日子只留短记，并明确报错。 */
+/** 一次加密推送里全部照片字节的上限。放不下的那天不带照片字节，并明确报错。 */
 export const DAY_MEMORY_SYNC_MAX_BYTES = 1536 * 1024;
 
 export const DAY_MEMORY_MIME = ["image/jpeg", "image/png", "image/webp"] as const;
