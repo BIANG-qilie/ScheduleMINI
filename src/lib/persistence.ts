@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import {
   BaseDirectory,
   exists,
@@ -6,6 +7,8 @@ import {
   writeTextFile,
 } from "@tauri-apps/plugin-fs";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { bumpConfigDiskEpoch } from "@/lib/config-disk";
+import { mergeDiskAndOutgoing } from "@/lib/config-merge";
 import {
   CONFIG_FILE_NAME,
   type AppConfig,
@@ -124,24 +127,40 @@ function notifyHomeWidget() {
 
 let snapshotGeneration = 0;
 
-/** 从已校验的配置写出小组件快照。配置文件仍是唯一来源。 */
-export async function persistWidgetSnapshot(config: AppConfig): Promise<void> {
+async function writeAppFile(name: string, text: string) {
+  await invoke("write_app_config_file", { name, text });
+}
+
+/** 跨进程锁包住读改写。CLI 用同一把目录锁。 */
+export async function withConfigLock<T>(fn: () => Promise<T>): Promise<T> {
+  if (!isTauriRuntime()) return fn();
+  bumpConfigDiskEpoch();
+  await invoke("acquire_config_lock");
+  try {
+    return await fn();
+  } finally {
+    bumpConfigDiskEpoch();
+    try {
+      await invoke("release_config_lock");
+    } catch {
+      // 进程退出时锁目录会因对方进程看到 pid 消失而被收走
+    }
+  }
+}
+
+async function writeSnapshotsUnlocked(config: AppConfig) {
   if (!isTauriRuntime()) return;
   const generation = ++snapshotGeneration;
   try {
     const now = new Date();
     const snapshot = await buildWidgetSnapshot(config, now);
     if (generation !== snapshotGeneration) return;
-    await writeTextFile(WIDGET_SNAPSHOT_FILE, JSON.stringify(snapshot), {
-      baseDir: BaseDirectory.AppConfig,
-    });
+    await writeAppFile(WIDGET_SNAPSHOT_FILE, JSON.stringify(snapshot));
     if (generation !== snapshotGeneration) return;
     try {
       const marks = await buildMarkWidgetSnapshot(config, now);
       if (generation !== snapshotGeneration) return;
-      await writeTextFile(MARK_WIDGET_SNAPSHOT_FILE, JSON.stringify(marks), {
-        baseDir: BaseDirectory.AppConfig,
-      });
+      await writeAppFile(MARK_WIDGET_SNAPSHOT_FILE, JSON.stringify(marks));
     } catch {
       // 此刻快照已经落盘。纪念日这份下次保存或打开应用时再写。
     }
@@ -150,6 +169,11 @@ export async function persistWidgetSnapshot(config: AppConfig): Promise<void> {
   } catch {
     // 配置已经落盘。快照下次保存或打开应用时再写。
   }
+}
+
+/** 从已校验的配置写出小组件快照。配置文件仍是唯一来源。 */
+export async function persistWidgetSnapshot(config: AppConfig): Promise<void> {
+  await withConfigLock(() => writeSnapshotsUnlocked(config));
 }
 
 function parseConfigText(text: string): AppConfig {
@@ -251,9 +275,7 @@ export async function loadConfig(): Promise<AppConfig> {
       readText: () =>
         readTextFile(CONFIG_FILE_NAME, { baseDir: BaseDirectory.AppConfig }),
       writeText: (text) =>
-        writeTextFile(CONFIG_FILE_NAME, text, {
-          baseDir: BaseDirectory.AppConfig,
-        }),
+        withConfigLock(() => writeAppFile(CONFIG_FILE_NAME, text)),
     },
     {
       afterLoad: (config) => {
@@ -263,17 +285,30 @@ export async function loadConfig(): Promise<AppConfig> {
   );
 }
 
-export async function saveConfig(config: AppConfig): Promise<void> {
+export async function saveConfig(config: AppConfig): Promise<AppConfig> {
   const validated = parseAppConfig(config);
   if (!isTauriRuntime()) {
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(validated, null, 2));
-    return;
+    return validated;
   }
-  await ensureConfigDir();
-  await writeTextFile(CONFIG_FILE_NAME, JSON.stringify(validated, null, 2), {
-    baseDir: BaseDirectory.AppConfig,
+  return withConfigLock(async () => {
+    let next = validated;
+    if (await exists(CONFIG_FILE_NAME, { baseDir: BaseDirectory.AppConfig })) {
+      try {
+        const disk = parseConfigText(
+          await readTextFile(CONFIG_FILE_NAME, { baseDir: BaseDirectory.AppConfig }),
+        );
+        next = mergeDiskAndOutgoing(disk, validated);
+      } catch (error) {
+        if (!(error instanceof ConfigLoadError)) throw error;
+        next = validated;
+      }
+    }
+    await ensureConfigDir();
+    await writeAppFile(CONFIG_FILE_NAME, JSON.stringify(next, null, 2));
+    await writeSnapshotsUnlocked(next);
+    return next;
   });
-  await persistWidgetSnapshot(validated);
 }
 
 export async function exportConfigToFile(config: AppConfig): Promise<boolean> {

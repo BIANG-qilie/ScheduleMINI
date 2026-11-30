@@ -445,10 +445,11 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     set({ config: validated, error: null, bootWarning: null });
     bootEpoch += 1;
     rememberBootCache(validated);
-    if (persist) {
-      await saveConfig(validated);
-      await broadcastConfig(validated);
-    }
+    if (!persist) return;
+    const written = await saveConfig(validated);
+    set({ config: written, error: null, bootWarning: null });
+    rememberBootCache(written);
+    await broadcastConfig(written);
   },
 
   upsertItem: async (item) => {

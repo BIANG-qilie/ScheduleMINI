@@ -15,6 +15,8 @@
     "sync-relay": "node sync-relay/server.mjs",
     "smoke:relay": "node scripts/smoke-relay.mjs",
     "version:sync": "node scripts/sync-version.mjs",
+    "cli:bundle": "node scripts/build-schedulemini.mjs",
+    "cli:sea": "node scripts/build-schedulemini.mjs --sea",
     "pull:build": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/pull-and-build.ps1"
   },
   "dependencies": {
@@ -49,8 +51,10 @@
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
     "@vitest/coverage-v8": "^5.0.1",
+    "esbuild": "^0.28.2",
     "jsdom": "^29.1.1",
     "playwright": "^1.63.0",
+    "postject": "^1.0.0-alpha.6",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.3",
     "vite": "^8.0.16",
