@@ -1,4 +1,12 @@
 import { z } from "zod";
+import {
+  DAY_MEMORY_DAY_MAX_BYTES,
+  DAY_MEMORY_FILE_RE,
+  DAY_MEMORY_MIME,
+  DAY_MEMORY_NOTE_MAX,
+  DAY_MEMORY_PHOTO_LIMIT,
+  DAY_MEMORY_PHOTO_MAX_BYTES,
+} from "@/lib/day-memory-limits";
 import { isDayOff } from "@/lib/holidays";
 import { migrateSyncRelayUrl } from "@/lib/sync/relay";
 import { createId } from "@/lib/utils";
@@ -409,6 +417,58 @@ export const AnniversarySchema = z.object({
 });
 export type Anniversary = z.infer<typeof AnniversarySchema>;
 
+/** 某一天的一张照片。file 只是应用目录里的文件名，不是用户原路径。 */
+export const DayMemoryPhotoSchema = z.object({
+  id: z.string().min(1),
+  file: z.string().regex(DAY_MEMORY_FILE_RE, "照片文件名无效"),
+  mime: z.enum(DAY_MEMORY_MIME),
+  bytes: z.number().int().positive().max(DAY_MEMORY_PHOTO_MAX_BYTES),
+});
+export type DayMemoryPhoto = z.infer<typeof DayMemoryPhotoSchema>;
+
+/** 挂在 YYYY-MM-DD 上的一份共有短记。各入口读写同一条。 */
+export const DayMemorySchema = z
+  .object({
+    date: DateSchema,
+    note: z.string().max(DAY_MEMORY_NOTE_MAX),
+    updatedAt: z.string().min(1),
+    photos: z.array(DayMemoryPhotoSchema).max(DAY_MEMORY_PHOTO_LIMIT),
+  })
+  .superRefine((val, ctx) => {
+    const ids = new Set<string>();
+    let total = 0;
+    for (const photo of val.photos) {
+      if (ids.has(photo.id)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "照片编号重复",
+          path: ["photos"],
+        });
+      }
+      ids.add(photo.id);
+      total += photo.bytes;
+      if (
+        photo.file.includes("/") ||
+        photo.file.includes("\\") ||
+        photo.file.includes("..")
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message: "不能引用原来的路径",
+          path: ["photos"],
+        });
+      }
+    }
+    if (total > DAY_MEMORY_DAY_MAX_BYTES) {
+      ctx.addIssue({
+        code: "custom",
+        message: "这一天的照片太大",
+        path: ["photos"],
+      });
+    }
+  });
+export type DayMemory = z.infer<typeof DayMemorySchema>;
+
 export const ScheduleItemSchema = z
   .object({
     id: z.string().min(1),
@@ -634,6 +694,9 @@ export const AppConfigSchema = z
     /** 纪念日。不进周视图，双方都能改。 */
     anniversaries: z.array(AnniversarySchema).default([]),
     deletedAnniversaries: z.record(z.string(), z.string()).default({}),
+    /** 按日期的共有短记。照片字节不在这份 JSON 里。 */
+    dayMemories: z.array(DayMemorySchema).default([]),
+    deletedDayMemories: z.record(z.string(), z.string()).default({}),
     /** 共处模式：当前会话 + 本地日志 */
     coexistence: z
       .object({
@@ -687,6 +750,18 @@ export const AppConfigSchema = z
         });
       }
       seen.add(id);
+    }
+    const seenDays = new Set<string>();
+    for (let i = 0; i < val.dayMemories.length; i++) {
+      const date = val.dayMemories[i].date;
+      if (seenDays.has(date)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "同一天只能有一份回忆",
+          path: ["dayMemories", i, "date"],
+        });
+      }
+      seenDays.add(date);
     }
   });
 
@@ -1114,6 +1189,8 @@ export function defaultConfig(): AppConfig {
     deletedItems: {},
     anniversaries: [],
     deletedAnniversaries: {},
+    dayMemories: [],
+    deletedDayMemories: {},
     coexistence: { current: null, updatedAt: "", log: [] },
     items: [
       {

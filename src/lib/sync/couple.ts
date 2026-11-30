@@ -1,5 +1,20 @@
-import type { Anniversary, CoupleIdentity, ItemOwner, ScheduleItem } from "@/lib/config";
+import type {
+  Anniversary,
+  CoupleIdentity,
+  DayMemory,
+  ItemOwner,
+  ScheduleItem,
+} from "@/lib/config";
 import { normalizeAddress } from "@/lib/config";
+import {
+  applyDayMemoryTombstones,
+  mergeDayMemoriesLww,
+  mergeDayMemorySlice,
+  prepareSyncMemories,
+  type DayPhotoPort,
+  type IncomingPhotoBlob,
+  type SyncedDayMemory,
+} from "@/lib/day-memory";
 import {
   decryptPayload,
   digestJson,
@@ -42,6 +57,9 @@ export type PersonSlice = {
   /** 缺省表示这台旧端还不同步纪念日，合并时保留本地 */
   anniversaries?: Anniversary[];
   deletedAnniversaries?: Tombstones;
+  /** 缺省表示这台旧端还不同步「这一天」。照片 data 只在切片里，不进配置。 */
+  dayMemories?: SyncedDayMemory[];
+  deletedDayMemories?: Tombstones;
   /**
    * 本身份的绑定快照。同一人的其他设备靠它知道已经和谁配对；
    * 邀请码变了则跟着去新房间。不占第二个身份席位。
@@ -221,12 +239,16 @@ export function reconcileSyncResult(
     deletedItems?: Tombstones;
     anniversaries?: Anniversary[];
     deletedAnniversaries?: Tombstones;
+    dayMemories?: DayMemory[];
+    deletedDayMemories?: Tombstones;
   },
   synced: {
     items: ScheduleItem[];
     deletedItems?: Tombstones;
     anniversaries?: Anniversary[];
     deletedAnniversaries?: Tombstones;
+    dayMemories?: DayMemory[];
+    deletedDayMemories?: Tombstones;
   },
 ) {
   const deletedItems = mergeTombstones(synced.deletedItems, latest.deletedItems);
@@ -242,7 +264,22 @@ export function reconcileSyncResult(
     mergeAnniversariesLww(synced.anniversaries ?? [], latest.anniversaries ?? []),
     deletedAnniversaries,
   );
-  return { items, deletedItems, anniversaries, deletedAnniversaries };
+  const deletedDayMemories = mergeTombstones(
+    synced.deletedDayMemories,
+    latest.deletedDayMemories,
+  );
+  const dayMemories = applyDayMemoryTombstones(
+    mergeDayMemoriesLww(synced.dayMemories ?? [], latest.dayMemories ?? []),
+    deletedDayMemories,
+  );
+  return {
+    items,
+    deletedItems,
+    anniversaries,
+    deletedAnniversaries,
+    dayMemories,
+    deletedDayMemories,
+  };
 }
 
 /** @deprecated 用 PersonSlice */
@@ -385,6 +422,8 @@ export async function buildEncryptedSelfSlice(
   coexistence: SyncedCoexistence | null = null,
   anniversaries?: Anniversary[] | null,
   deletedAnniversaries?: Tombstones | null,
+  dayMemories?: SyncedDayMemory[] | null,
+  deletedDayMemories?: Tombstones | null,
 ) {
   // 联合维护：推送完整日程（相对本机归属）
   const all = items.map((it) => ({
@@ -406,6 +445,12 @@ export async function buildEncryptedSelfSlice(
       ? {
           anniversaries,
           deletedAnniversaries: deletedAnniversaries ?? {},
+        }
+      : {}),
+    ...(dayMemories
+      ? {
+          dayMemories,
+          deletedDayMemories: deletedDayMemories ?? {},
         }
       : {}),
   };
@@ -431,6 +476,8 @@ export async function pullAndMergePartner(args: {
   deletedItems?: Tombstones;
   anniversaries?: Anniversary[];
   deletedAnniversaries?: Tombstones;
+  dayMemories?: DayMemory[];
+  deletedDayMemories?: Tombstones;
   coexistence?: SyncedCoexistence | null;
   baseUrl?: string | null;
 }): Promise<{
@@ -438,6 +485,10 @@ export async function pullAndMergePartner(args: {
   deletedItems: Tombstones;
   anniversaries: Anniversary[];
   deletedAnniversaries: Tombstones;
+  dayMemories: DayMemory[];
+  deletedDayMemories: Tombstones;
+  memoryBlobs: IncomingPhotoBlob[];
+  memoryErrors: string[];
   couple: CoupleIdentity;
   coexistence: SyncedCoexistence | null;
   partnerOnline: boolean;
@@ -446,6 +497,12 @@ export async function pullAndMergePartner(args: {
   followInviteCode?: string;
   error?: string;
 }> {
+  const untouchedMemories = () => ({
+    dayMemories: args.dayMemories ?? [],
+    deletedDayMemories: mergeTombstones(args.deletedDayMemories),
+    memoryBlobs: [] as IncomingPhotoBlob[],
+    memoryErrors: [] as string[],
+  });
   const code = normalizeInviteCode(args.inviteCode);
   const selfId = args.couple.memberId;
   const room = await fetchRoom(code, args.baseUrl);
@@ -455,6 +512,7 @@ export async function pullAndMergePartner(args: {
       deletedItems: args.deletedItems ?? {},
       anniversaries: args.anniversaries ?? [],
       deletedAnniversaries: mergeTombstones(args.deletedAnniversaries),
+      ...untouchedMemories(),
       couple: args.couple,
       coexistence: args.coexistence ?? null,
       partnerOnline: false,
@@ -474,6 +532,10 @@ export async function pullAndMergePartner(args: {
   let tombstones = mergeTombstones(args.deletedItems);
   let anniversaries = [...(args.anniversaries ?? [])];
   let deletedAnniversaries = mergeTombstones(args.deletedAnniversaries);
+  let dayMemories = [...(args.dayMemories ?? [])];
+  let deletedDayMemories = mergeTombstones(args.deletedDayMemories);
+  let memoryBlobs: IncomingPhotoBlob[] = [];
+  let memoryErrors: string[] = [];
   let selfSliceMerged = false;
   let addressForThem = addressStamp(
     args.couple.addressForThem,
@@ -503,7 +565,27 @@ export async function pullAndMergePartner(args: {
     );
     anniversaries = nextAnniversaries.anniversaries;
     deletedAnniversaries = nextAnniversaries.deletedAnniversaries;
+    const nextMemories = mergeDayMemorySlice(dayMemories, deletedDayMemories, slice);
+    dayMemories = nextMemories.dayMemories;
+    deletedDayMemories = mergeTombstones(nextMemories.deletedDayMemories);
+    const live = new Set(
+      dayMemories.flatMap((memory) =>
+        memory.photos.map((photo) => `${memory.date}/${photo.file}`),
+      ),
+    );
+    memoryBlobs = [
+      ...memoryBlobs.filter((blob) => live.has(`${blob.date}/${blob.file}`)),
+      ...nextMemories.blobs,
+    ];
+    memoryErrors = [...memoryErrors, ...nextMemories.errors];
   };
+
+  const memoryState = () => ({
+    dayMemories,
+    deletedDayMemories,
+    memoryBlobs,
+    memoryErrors,
+  });
 
   if (selfEntry?.payload) {
     try {
@@ -542,6 +624,7 @@ export async function pullAndMergePartner(args: {
       deletedItems: tombstones,
       anniversaries,
       deletedAnniversaries,
+      ...memoryState(),
       couple: withAddress(stampBinding(args.couple, nextCouple)),
       coexistence,
       partnerOnline: Boolean(nextCouple.partnerMemberId),
@@ -564,6 +647,7 @@ export async function pullAndMergePartner(args: {
       deletedItems: tombstones,
       anniversaries,
       deletedAnniversaries,
+      ...memoryState(),
       couple: withAddress(stampBinding(args.couple, alone)),
       coexistence,
       partnerOnline: false,
@@ -582,6 +666,7 @@ export async function pullAndMergePartner(args: {
       deletedItems: tombstones,
       anniversaries,
       deletedAnniversaries,
+      ...memoryState(),
       couple: withAddress(nextCouple),
       coexistence,
       partnerOnline: false,
@@ -622,6 +707,7 @@ export async function pullAndMergePartner(args: {
     coexistence,
     anniversaries,
     deletedAnniversaries,
+    ...memoryState(),
     partnerOnline: true,
     selfSliceMerged,
   };
@@ -634,6 +720,8 @@ export async function pushSelfSlice(args: {
   deletedItems?: Tombstones;
   anniversaries?: Anniversary[] | null;
   deletedAnniversaries?: Tombstones | null;
+  dayMemories?: SyncedDayMemory[] | null;
+  deletedDayMemories?: Tombstones | null;
   coexistence?: SyncedCoexistence | null;
   baseUrl?: string | null;
 }) {
@@ -646,6 +734,8 @@ export async function pushSelfSlice(args: {
     args.coexistence ?? null,
     args.anniversaries,
     args.deletedAnniversaries,
+    args.dayMemories,
+    args.deletedDayMemories,
   );
   return pushMemberSlice({
     inviteCode: code,
@@ -664,6 +754,10 @@ export type SyncOnceResult = {
   deletedItems: Tombstones;
   anniversaries: Anniversary[];
   deletedAnniversaries: Tombstones;
+  dayMemories: DayMemory[];
+  deletedDayMemories: Tombstones;
+  /** 照片没能按上限传出去或没能落盘。日程同步仍可能成功。 */
+  memoryErrors: string[];
   couple: CoupleIdentity;
   coexistence: SyncedCoexistence | null;
   partnerOnline: boolean;
@@ -678,6 +772,8 @@ export type SyncLatest = {
   deletedItems: Tombstones;
   anniversaries?: Anniversary[];
   deletedAnniversaries?: Tombstones;
+  dayMemories?: DayMemory[];
+  deletedDayMemories?: Tombstones;
   couple?: CoupleIdentity;
   coexistence?: SyncedCoexistence | null;
 };
@@ -689,6 +785,9 @@ export type SyncRoomArgs = {
   deletedItems: Tombstones;
   anniversaries?: Anniversary[];
   deletedAnniversaries?: Tombstones;
+  dayMemories?: DayMemory[];
+  deletedDayMemories?: Tombstones;
+  photos?: DayPhotoPort;
   coexistence?: SyncedCoexistence | null;
   baseUrl?: string | null;
   latest?: () => SyncLatest;
@@ -724,6 +823,8 @@ async function syncRoomOnceAt(
         deletedItems: pulled.deletedItems,
         anniversaries: pulled.anniversaries,
         deletedAnniversaries: pulled.deletedAnniversaries,
+        dayMemories: pulled.dayMemories,
+        deletedDayMemories: pulled.deletedDayMemories,
         coexistence: pulled.coexistence,
       },
       depth + 1,
@@ -737,8 +838,27 @@ async function syncRoomOnceAt(
       anniversaries: args.anniversaries ?? pulled.anniversaries,
       deletedAnniversaries:
         args.deletedAnniversaries ?? pulled.deletedAnniversaries,
+      dayMemories: args.dayMemories ?? pulled.dayMemories,
+      deletedDayMemories:
+        args.deletedDayMemories ?? pulled.deletedDayMemories,
+      memoryErrors: pulled.memoryErrors,
       coexistence: args.coexistence ?? null,
     };
+  }
+
+  let memoryWriteError: string | null = null;
+  if (pulled.memoryBlobs.length > 0) {
+    if (!args.photos) {
+      memoryWriteError = "照片没有保存下来";
+    } else {
+      try {
+        for (const blob of pulled.memoryBlobs) {
+          await args.photos.write(blob.date, blob.file, blob.bytes);
+        }
+      } catch {
+        memoryWriteError = "照片没有保存下来";
+      }
+    }
   }
 
   if (args.afterPull) await args.afterPull();
@@ -748,6 +868,8 @@ async function syncRoomOnceAt(
     deletedItems: args.deletedItems,
     anniversaries: args.anniversaries,
     deletedAnniversaries: args.deletedAnniversaries,
+    dayMemories: args.dayMemories,
+    deletedDayMemories: args.deletedDayMemories,
     couple: args.couple,
     coexistence: args.coexistence ?? null,
   };
@@ -767,6 +889,29 @@ async function syncRoomOnceAt(
     ),
     deletedAnniversaries,
   );
+  const deletedDayMemories = mergeTombstones(
+    pulled.deletedDayMemories,
+    now.deletedDayMemories,
+  );
+  let dayMemories = applyDayMemoryTombstones(
+    mergeDayMemoriesLww(
+      pulled.dayMemories,
+      now.dayMemories ?? pulled.dayMemories,
+    ),
+    deletedDayMemories,
+  );
+  const memoryErrors = [...pulled.memoryErrors];
+  let packedMemories: SyncedDayMemory[] | null = null;
+  if (memoryWriteError) {
+    dayMemories = now.dayMemories ?? args.dayMemories ?? [];
+    memoryErrors.push(memoryWriteError);
+  } else if (args.dayMemories !== undefined) {
+    const prepared = await prepareSyncMemories(dayMemories, (date, file) =>
+      args.photos ? args.photos.read(date, file) : null,
+    );
+    packedMemories = prepared.memories;
+    memoryErrors.push(...prepared.errors);
+  }
   const addressForThem = mergeAddressLww(
     addressStamp(pulled.couple.addressForThem, pulled.couple.addressForThemAt),
     addressStamp(now.couple?.addressForThem, now.couple?.addressForThemAt),
@@ -796,6 +941,12 @@ async function syncRoomOnceAt(
     deletedItems,
     anniversaries,
     deletedAnniversaries,
+    dayMemories:
+      memoryWriteError || args.dayMemories === undefined ? null : packedMemories,
+    deletedDayMemories:
+      memoryWriteError || args.dayMemories === undefined
+        ? null
+        : deletedDayMemories,
     coexistence,
     baseUrl: args.baseUrl,
   });
@@ -810,6 +961,9 @@ async function syncRoomOnceAt(
     deletedItems,
     anniversaries,
     deletedAnniversaries,
+    dayMemories,
+    deletedDayMemories,
+    memoryErrors,
     couple,
     coexistence,
     error,
@@ -833,6 +987,8 @@ async function syncRoomOnceAt(
         deletedItems,
         anniversaries,
         deletedAnniversaries,
+        dayMemories,
+        deletedDayMemories,
         coexistence,
       },
       depth + 1,
@@ -849,6 +1005,8 @@ async function syncRoomOnceAt(
         deletedItems,
         anniversaries,
         deletedAnniversaries,
+        dayMemories,
+        deletedDayMemories,
         coexistence,
       },
       depth + 1,
