@@ -97,6 +97,7 @@ import {
   setWidgetVisible,
   subscribeWidgetVisibility,
 } from "@/lib/windows";
+import { subscribeConfigDisk } from "@/lib/config-disk";
 import {
   startCoupleSyncLoop,
   subscribeConfigChanges,
@@ -375,6 +376,24 @@ export function SettingsPage() {
     if (!hydrated || loading) return;
     markBootReady();
   }, [hydrated, loading]);
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void subscribeConfigDisk((next) => {
+      void setConfig(next, false);
+    }).then((fn) => {
+      if (!active) {
+        fn();
+        return;
+      }
+      unlisten = fn;
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [setConfig]);
 
   useEffect(() => {
     let active = true;

@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "schedulemini 还没打进这个安装包。" >&2
+exit 1
