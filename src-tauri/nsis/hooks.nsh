@@ -32,7 +32,8 @@
   StrCmp $0 "" schedulemini_remove_done
   Push $0
   Push "$INSTDIR\resources\cli"
-  Call ScheduleminiPathRemove
+  ; 卸载段里的 Call 只能调用 un. 开头的函数。
+  Call un.ScheduleminiPathRemove
   Pop $0
   WriteRegStr HKCU "Environment" "Path" "$0"
   SendMessage 0xFFFF 0x001A 0 "STR:Environment" /TIMEOUT=5000
@@ -71,7 +72,8 @@ Function ScheduleminiPathHas
 FunctionEnd
 
 ; 栈：先压入 PATH，再压入要删的目录。弹出去掉该目录后的 PATH。
-Function ScheduleminiPathRemove
+; 只给卸载段用，函数名必须以 un. 开头。
+Function un.ScheduleminiPathRemove
   Exch $R0
   Exch
   Exch $R1

@@ -35,6 +35,7 @@ jobs:
           printf '%s\n' \
             '- 某一天可以记一份共有短记，最多 6 张照片' \
             '- 本机命令 schedulemini 和配套 Agent Skill，与桌面应用共用同一份日程' \
+            '- Windows 安装包可以编过：卸载段改为调用 un.ScheduleminiPathRemove' \
             > /tmp/release-notes.md
           gh release create "$TAG" \
             --title "小日程 v${VERSION}" \
@@ -119,6 +120,7 @@ jobs:
           releaseBody: |
             - 某一天可以记一份共有短记，最多 6 张照片
             - 本机命令 schedulemini 和配套 Agent Skill，与桌面应用共用同一份日程
+            - Windows 安装包可以编过：卸载段改为调用 un.ScheduleminiPathRemove
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
@@ -163,6 +165,7 @@ jobs:
           releaseBody: |
             - 某一天可以记一份共有短记，最多 6 张照片
             - 本机命令 schedulemini 和配套 Agent Skill，与桌面应用共用同一份日程
+            - Windows 安装包可以编过：卸载段改为调用 un.ScheduleminiPathRemove
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
