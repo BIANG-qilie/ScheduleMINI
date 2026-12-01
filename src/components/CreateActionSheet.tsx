@@ -1,10 +1,11 @@
-import { CalendarPlus, History } from "lucide-react";
+import { CalendarPlus, History, Image } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreate: () => void;
+  onDay: () => void;
   onReplay?: () => void;
 };
 
@@ -12,6 +13,7 @@ export function CreateActionSheet({
   open,
   onOpenChange,
   onCreate,
+  onDay,
   onReplay,
 }: Props) {
   return (
@@ -36,6 +38,23 @@ export function CreateActionSheet({
           <span id="create-choice-new-desc" className="create-choice-desc">
             手写一条新的安排
           </span>
+        </button>
+        <button
+          type="button"
+          className="create-choice"
+          aria-labelledby="create-choice-day-title"
+          onClick={() => {
+            onOpenChange(false);
+            onDay();
+          }}
+        >
+          <span className="create-choice-icon" aria-hidden>
+            <Image />
+          </span>
+          <span id="create-choice-day-title" className="create-choice-title">
+            这一天
+          </span>
+          <span className="create-choice-desc">短记和照片</span>
         </button>
         {onReplay ? (
           <button

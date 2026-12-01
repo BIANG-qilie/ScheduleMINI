@@ -8,7 +8,13 @@ import {
   readCountdown,
   type CountdownDisplay,
 } from "@/lib/countdown";
-import { formatDateKey, itemDisplayTitle, type ScheduleItem } from "@/lib/config";
+import {
+  formatDateKey,
+  itemDisplayTitle,
+  type DayOverride,
+  type ScheduleItem,
+} from "@/lib/config";
+import { anniversaryFocusDate, countdownMemoryDate } from "@/lib/day-memory";
 import { cn, createId } from "@/lib/utils";
 
 export type ToolsRoute =
@@ -159,6 +165,8 @@ export function ToolsPages({
   onDeleteAnniversary,
   onSetCountdown,
   onOpenSettings,
+  onOpenDay,
+  dayOverrides = {},
 }: {
   route: ToolsRoute;
   onRoute: (route: ToolsRoute) => void;
@@ -168,6 +176,8 @@ export function ToolsPages({
   onDeleteAnniversary: (id: string) => void;
   onSetCountdown: (id: string, on: boolean) => void;
   onOpenSettings: () => void;
+  onOpenDay?: (dateKey: string) => void;
+  dayOverrides?: Record<string, DayOverride>;
 }) {
   const ticking =
     route.name === "countdowns" ||
@@ -295,6 +305,15 @@ export function ToolsPages({
             <p className="mt-2 text-base leading-relaxed">{item.note.trim()}</p>
           </div>
         ) : null}
+        {onOpenDay && anniversaryFocusDate(item, todayKey) ? (
+          <button
+            type="button"
+            className="mt-8 text-sm underline decoration-1 underline-offset-4"
+            onClick={() => onOpenDay(anniversaryFocusDate(item, todayKey)!)}
+          >
+            给这一天添加照片
+          </button>
+        ) : null}
         <div className="mt-10 flex gap-4 text-sm">
           <button
             type="button"
@@ -372,6 +391,18 @@ export function ToolsPages({
           <>
             <p className="font-display text-xl">{itemDisplayTitle(item)}</p>
             <CountdownBody display={readCountdown(item, now)} />
+            {onOpenDay && countdownMemoryDate(item, formatDateKey(now), dayOverrides) ? (
+              <button
+                type="button"
+                className="mt-8 text-sm underline decoration-1 underline-offset-4"
+                onClick={() => {
+                  const date = countdownMemoryDate(item, formatDateKey(now), dayOverrides);
+                  if (date) onOpenDay(date);
+                }}
+              >
+                记下这一天
+              </button>
+            ) : null}
             <button
               type="button"
               className="mt-12 text-sm underline decoration-1 underline-offset-4"

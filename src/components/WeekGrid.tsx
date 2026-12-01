@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { DayMemoryMark, DayMemoryStrip, useDayMemoryThumbs } from "@/components/DayMemoryPanel";
+import { anniversaryNamesOnDate, memoryByDate } from "@/lib/day-memory";
 import {
   WEEKDAY_LABELS,
   clockToCycleMinutes,
@@ -37,7 +39,9 @@ import {
   ownerColor,
   ownerLabel,
   WEEK_MIN_CARD_PX,
+  type Anniversary,
   type CoupleIdentity,
+  type DayMemory,
   type DayOverride,
   type ScheduleItem,
 } from "@/lib/config";
@@ -110,6 +114,9 @@ type WeekGridProps = {
   onSetDayOverride: (dateKey: string, value: DayOverride | null) => void;
   /** board：七列周历。day：一次看一天，给手机用。 */
   layout?: "board" | "day";
+  dayMemories?: readonly DayMemory[];
+  anniversaries?: readonly Anniversary[];
+  onOpenDay?: (dateKey: string) => void;
 };
 
 type GridMenu =
@@ -170,6 +177,9 @@ export function WeekGrid({
   onDeleteItem,
   onSetDayOverride,
   layout = "board",
+  dayMemories,
+  anniversaries,
+  onOpenDay,
 }: WeekGridProps) {
   const [weekOffset, setWeekOffset] = useState(0);
   const [menu, setMenu] = useState<GridMenu | null>(null);
@@ -233,6 +243,22 @@ export function WeekGrid({
       columnOn(shiftDateKey(start, i)),
     );
   }, [weekStartKey, columns.length, phoneSpan.before, phoneSpan.after]);
+  const memorySrcs = useDayMemoryThumbs(
+    dayMemories,
+    (dayLayout ? phoneDays : columns).map((col) => col.dateKey),
+  );
+  const openDay = (
+    dateKey: string,
+    event: { clientX: number; clientY: number; stopPropagation: () => void; preventDefault?: () => void },
+  ) => {
+    event.stopPropagation();
+    if (onOpenDay) {
+      onOpenDay(dateKey);
+      return;
+    }
+    const pos = placeMenu(event.clientX, event.clientY);
+    setMenu({ kind: "day", dateKey, ...pos });
+  };
   const focusCol =
     (dayLayout ? phoneDays : columns).find((col) => col.dateKey === focusKey) ??
     columns.find((col) => col.dateKey === todayKey) ??
@@ -1077,24 +1103,28 @@ export function WeekGrid({
           ? phoneDays.map((col, index) => {
               const label = dayLabels.get(col.dateKey);
               const off = label?.isOff;
+              const memory = memoryByDate(dayMemories ?? [], col.dateKey);
+              const anniversaryName = anniversaryNamesOnDate(
+                anniversaries ?? [],
+                col.dateKey,
+              )[0];
               return (
                 <section key={col.dateKey} data-day={col.dateKey}>
-                  <button
-                    type="button"
+                  <div
                     data-day-header=""
                     data-date={col.dateKey}
+                    className="sticky top-0 z-40 border-b border-[var(--color-line)] bg-[var(--color-surface)]"
+                  >
+                  <button
+                    type="button"
                     className={cn(
-                      "sticky top-0 z-40 w-full border-b border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2.5 text-center",
+                      "w-full px-3 py-2.5 text-center",
                       col.dateKey === todayKey && "bg-[var(--color-accent-soft)]",
                       off &&
                         showHolidays &&
                         "bg-[color-mix(in_oklab,var(--color-warn)_8%,var(--color-surface))]",
                     )}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const pos = placeMenu(e.clientX, e.clientY);
-                      setMenu({ kind: "day", dateKey: col.dateKey, ...pos });
-                    }}
+                    onClick={(e) => openDay(col.dateKey, e)}
                   >
                     <div
                       className={cn(
@@ -1126,7 +1156,17 @@ export function WeekGrid({
                         {label.name}
                       </div>
                     ) : null}
+                    {anniversaryName ? (
+                      <div className="day-anniversary-name">{anniversaryName}</div>
+                    ) : null}
                   </button>
+                  <DayMemoryStrip
+                    photoCount={memory?.photos.length ?? 0}
+                    photoSrcs={memorySrcs[col.dateKey] ?? []}
+                    note={memory?.note ?? ""}
+                    onOpen={() => onOpenDay?.(col.dateKey)}
+                  />
+                  </div>
                   <div
                     className="grid min-w-0"
                     style={{ gridTemplateColumns: "52px minmax(0, 1fr)" }}
@@ -1179,6 +1219,12 @@ export function WeekGrid({
           {shown.map((col) => {
             const label = dayLabels.get(col.dateKey);
             const off = label?.isOff;
+            const memory = memoryByDate(dayMemories ?? [], col.dateKey);
+            const anniversaryName = anniversaryNamesOnDate(
+              anniversaries ?? [],
+              col.dateKey,
+            )[0];
+            const markSrc = memorySrcs[col.dateKey]?.[0];
             return (
               <button
                 key={`h-${col.dateKey}`}
@@ -1192,23 +1238,9 @@ export function WeekGrid({
                 )}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  e.stopPropagation();
-                  setMenu({
-                    kind: "day",
-                    dateKey: col.dateKey,
-                    x: e.clientX,
-                    y: e.clientY,
-                  });
+                  openDay(col.dateKey, e);
                 }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const pos = placeMenu(e.clientX, e.clientY);
-                  setMenu({
-                    kind: "day",
-                    dateKey: col.dateKey,
-                    ...pos,
-                  });
-                }}
+                onClick={(e) => openDay(col.dateKey, e)}
               >
                 <div
                   className={cn(
@@ -1240,6 +1272,12 @@ export function WeekGrid({
                   >
                     {label.name}
                   </div>
+                ) : null}
+                {anniversaryName ? (
+                  <div className="day-anniversary-name">{anniversaryName}</div>
+                ) : null}
+                {memory && memory.photos.length > 0 ? (
+                  <DayMemoryMark src={markSrc} />
                 ) : null}
               </button>
             );
