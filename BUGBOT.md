@@ -6,6 +6,8 @@
 - `isCurrentItem` 是否覆盖跨日（`end < start`）
 - Zod 与表单是否一致（禁止 `start === end`）
 - `fs:scope` 是否重新引入 `$HOME/**`
+- CLI 在没有 `config.json` 时是否写出 `defaultConfig()`，或把合法配置覆盖成样例
+- `--json` 是否带出邀请码、中继地址或整份配置
 - 工作标签日程在法定假日 / `dayOverrides.off` 是否仍出现
 
 ## 中优先

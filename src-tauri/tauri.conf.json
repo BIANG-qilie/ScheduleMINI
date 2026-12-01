@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:45231",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build && node scripts/stage-desktop-cli.mjs",
     "frontendDist": "../dist"
   },
   "app": {
@@ -53,9 +53,17 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "resources": {
+      "resources/cli/schedulemini": "cli/schedulemini",
+      "resources/cli/schedulemini.exe": "cli/schedulemini.exe",
+      "../skills/schedulemini/SKILL.md": "skills/schedulemini/SKILL.md"
+    },
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installerHooks": "./nsis/hooks.nsh"
       },
       "wix": {
         "language": "zh-CN"
@@ -63,7 +71,7 @@
     },
     "createUpdaterArtifacts": true,
     "android": {
-      "versionCode": 2026
+      "versionCode": 2027
     }
   },
   "plugins": {

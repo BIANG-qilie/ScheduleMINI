@@ -50,6 +50,7 @@ import {
   restoreWidgetGeometry,
   syncWidgetPresentedFlag,
 } from "@/lib/widget-chrome";
+import { subscribeConfigDisk } from "@/lib/config-disk";
 import {
   startCoupleSyncLoop,
   subscribeConfigChanges,
@@ -473,6 +474,24 @@ export function WidgetPage() {
     const timer = window.setInterval(() => setNow(new Date()), 1_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void subscribeConfigDisk((next) => {
+      void setConfig(next, false);
+    }).then((fn) => {
+      if (!active) {
+        fn();
+        return;
+      }
+      unlisten = fn;
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [setConfig]);
 
   useEffect(() => {
     let active = true;

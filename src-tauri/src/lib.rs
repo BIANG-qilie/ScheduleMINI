@@ -1,3 +1,4 @@
+mod config_sync;
 mod widget_window;
 
 use tauri::{AppHandle, Emitter, Manager};
@@ -335,9 +336,13 @@ pub fn run() {
             show_settings,
             set_widget_visible,
             toggle_widget,
-            quit_app
+            quit_app,
+            config_sync::acquire_config_lock,
+            config_sync::release_config_lock,
+            config_sync::write_app_config_file
         ])
         .setup(|app| {
+            config_sync::start_desktop_integration(app.handle());
             #[cfg(not(desktop))]
             let _ = &app;
             #[cfg(desktop)]

@@ -26,6 +26,7 @@ import { CoexistenceBar } from "@/components/CoexistenceBar";
 import { CreateActionSheet } from "@/components/CreateActionSheet";
 import { CallAllowlistEditor } from "@/components/CallAllowlistEditor";
 import { DayReplayEntry } from "@/components/DayReplayEntry";
+import { DayMemoryController } from "@/components/DayMemoryPanel";
 import { hasDayReplayBridge } from "@/lib/day-replay-native";
 import type { Draft } from "@/components/ScheduleEditor";
 import {
@@ -76,6 +77,7 @@ import {
   type ScheduleItem,
   type ScheduleTag,
 } from "@/lib/config";
+import { memoryDateForSchedule } from "@/lib/day-memory";
 import { ensureHolidayData, getTodayLabel, onHolidayData } from "@/lib/holidays";
 import { startReminderLoop } from "@/lib/reminders";
 import {
@@ -97,6 +99,7 @@ import {
   setWidgetVisible,
   subscribeWidgetVisibility,
 } from "@/lib/windows";
+import { subscribeConfigDisk } from "@/lib/config-disk";
 import {
   startCoupleSyncLoop,
   subscribeConfigChanges,
@@ -233,6 +236,7 @@ export function SettingsPage() {
     stopRoomSync,
     syncNow,
     syncStatus,
+    dayMemorySyncError,
     exportConfig,
     importConfig,
     setConfig,
@@ -268,6 +272,7 @@ export function SettingsPage() {
   const narrow = useNarrow();
   const [phoneTab, setPhoneTab] = useState<"now" | "week" | "list" | "tools">("now");
   const [toolsRoute, setToolsRoute] = useState<ToolsRoute>({ name: "hub" });
+  const [memoryDate, setMemoryDate] = useState<string | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsVisible = narrow ? phoneTab === "tools" : toolsOpen;
   const openCountdown = (item: ScheduleItem) => {
@@ -375,6 +380,24 @@ export function SettingsPage() {
     if (!hydrated || loading) return;
     markBootReady();
   }, [hydrated, loading]);
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void subscribeConfigDisk((next) => {
+      void setConfig(next, false);
+    }).then((fn) => {
+      if (!active) {
+        fn();
+        return;
+      }
+      unlisten = fn;
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [setConfig]);
 
   useEffect(() => {
     let active = true;
@@ -490,7 +513,7 @@ export function SettingsPage() {
       recurrence: "weekly",
       tag: "work",
     });
-    setOccurrenceDate(null);
+    setOccurrenceDate(dateKey);
     setFormError(null);
     setEditorOpen(true);
   };
@@ -816,6 +839,11 @@ export function SettingsPage() {
               列表
             </button>
           </div>
+          {dayMemorySyncError ? (
+            <p role="status" className="max-w-72 text-left text-xs leading-snug text-red-700">
+              {dayMemorySyncError}
+            </p>
+          ) : null}
           {syncStatus?.startsWith("同步失败") ? (
             <button
               type="button"
@@ -985,12 +1013,20 @@ export function SettingsPage() {
               onSaveAnniversary={(item) => void upsertAnniversary(item)}
               onDeleteAnniversary={(id) => void deleteAnniversary(id)}
               onSetCountdown={(id, on) => void setItemCountdown(id, on)}
+              dayOverrides={config.dayOverrides}
+              onOpenDay={(dateKey) => setMemoryDate(dateKey)}
               onOpenSettings={() => {
                 setPrefsTab("couple");
                 setPrefsOpen(true);
               }}
             />
           ) : (narrow ? phoneTab === "week" : config.settingsViewMode === "week") ? (
+            <>
+            {narrow && dayMemorySyncError ? (
+              <p role="status" className="px-1 pb-2 text-xs leading-snug text-red-700">
+                {dayMemorySyncError}
+              </p>
+            ) : null}
             <WeekGrid
               layout={narrow ? "day" : "board"}
               items={config.items}
@@ -1027,7 +1063,11 @@ export function SettingsPage() {
               onSetDayOverride={(dateKey, value) =>
                 void setDayOverride(dateKey, value)
               }
+              dayMemories={config.dayMemories}
+              anniversaries={config.anniversaries}
+              onOpenDay={(dateKey) => setMemoryDate(dateKey)}
             />
+            </>
           ) : narrow && phoneTab === "now" ? null : sortedItems.length === 0 ? (
             <div className={cn("flex flex-1 flex-col items-center justify-center rounded-3xl border border-dashed border-[var(--color-line)] px-6 py-16 text-center", narrow && "phone-list-empty")}>
               <p className="font-display text-2xl text-[var(--color-ink)]">
@@ -1871,6 +1911,7 @@ export function SettingsPage() {
         open={createSheetOpen}
         onOpenChange={setCreateSheetOpen}
         onCreate={openCreate}
+        onDay={() => setMemoryDate(formatDateKey())}
         onReplay={
           canReplay
             ? () => {
@@ -1965,6 +2006,33 @@ export function SettingsPage() {
                 看倒数
               </Button>
             ) : null}
+            {memoryDateForSchedule(
+              {
+                recurrence: draft.recurrence,
+                date: draft.date,
+                weekdays: draft.weekdays,
+              },
+              draft.recurrence === "weekly" ? occurrenceDate : null,
+            ) ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  const date = memoryDateForSchedule(
+                    {
+                      recurrence: draft.recurrence,
+                      date: draft.date,
+                      weekdays: draft.weekdays,
+                    },
+                    draft.recurrence === "weekly" ? occurrenceDate : null,
+                  );
+                  if (!date) return;
+                  setMemoryDate(date);
+                }}
+              >
+                给这一天添加照片
+              </Button>
+            ) : null}
             {draft.id ? (
               <Button
                 type="button"
@@ -2023,6 +2091,15 @@ export function SettingsPage() {
           />
         </Suspense>
       </Dialog>
+      {memoryDate ? (
+        <DayMemoryController
+          dateKey={memoryDate}
+          anniversaries={config.anniversaries}
+          onClose={() => setMemoryDate(null)}
+          onOpenDate={setMemoryDate}
+          onSetDayOverride={(dateKey, value) => void setDayOverride(dateKey, value)}
+        />
+      ) : null}
     </div>
   );
 

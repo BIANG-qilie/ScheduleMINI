@@ -9,6 +9,7 @@ import {
   formatWorkDisplay,
   type Anniversary,
   type AppConfig,
+  type DayMemory,
   type CallChannel,
   type CoupleIdentity,
   type DayOverride,
@@ -67,6 +68,7 @@ import {
   waitForRoomChange,
 } from "@/lib/sync/relay";
 import { createId, isTauriRuntime } from "@/lib/utils";
+import { dayPhotoPort } from "@/lib/day-memory-store";
 
 type ConfigState = {
   config: AppConfig;
@@ -78,6 +80,8 @@ type ConfigState = {
   /** 磁盘读取已经结束（成功、超时或损坏）。同步要等它，避免用半份缓存去覆盖房间。 */
   diskSettled: boolean;
   syncStatus: string | null;
+  /** 短记可能已同步，但这句话说明照片没有。 */
+  dayMemorySyncError: string | null;
   init: () => Promise<void>;
   setConfig: (config: AppConfig, persist?: boolean) => Promise<void>;
   upsertItem: (
@@ -139,6 +143,7 @@ type ConfigState = {
   unpair: () => Promise<void>;
   stopRoomSync: () => Promise<void>;
   syncNow: () => Promise<boolean>;
+  saveDayMemories: (dayMemories: DayMemory[]) => Promise<void>;
   startCoexistence: () => Promise<void>;
   pauseCoexistence: () => Promise<void>;
   resumeCoexistence: () => Promise<void>;
@@ -220,6 +225,9 @@ async function runSyncOnce(): Promise<boolean> {
     deletedItems: config.deletedItems,
     anniversaries: config.anniversaries,
     deletedAnniversaries: config.deletedAnniversaries,
+    dayMemories: config.dayMemories,
+    deletedDayMemories: config.deletedDayMemories,
+    photos: dayPhotoPort(),
     coexistence: config.coexistence.updatedAt
       ? {
           current: config.coexistence.current,
@@ -234,6 +242,8 @@ async function runSyncOnce(): Promise<boolean> {
         deletedItems: c.deletedItems,
         anniversaries: c.anniversaries,
         deletedAnniversaries: c.deletedAnniversaries,
+        dayMemories: c.dayMemories,
+        deletedDayMemories: c.deletedDayMemories,
         couple: c.couple,
         coexistence: c.coexistence.updatedAt
           ? {
@@ -294,12 +304,16 @@ async function runSyncOnce(): Promise<boolean> {
         deletedItems: reconciled.deletedItems,
         anniversaries: reconciled.anniversaries,
         deletedAnniversaries: reconciled.deletedAnniversaries,
+        dayMemories: reconciled.dayMemories,
+        deletedDayMemories: reconciled.deletedDayMemories,
       });
     });
   }
 
   if (typeof result.roomRev === "number") lastRoomRev = result.roomRev;
 
+  const memoryNotice = result.memoryErrors.filter((line) => line.trim()).join("；");
+  set({ dayMemorySyncError: memoryNotice || null });
   if (result.error) {
     set({ syncStatus: `同步失败：${result.error}` });
     return false;
@@ -353,6 +367,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   hydrated: cachedAtLaunch != null,
   diskSettled: false,
   syncStatus: null,
+  dayMemorySyncError: null,
 
   init: () => {
     if (initFlight) return initFlight;
@@ -445,10 +460,11 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     set({ config: validated, error: null, bootWarning: null });
     bootEpoch += 1;
     rememberBootCache(validated);
-    if (persist) {
-      await saveConfig(validated);
-      await broadcastConfig(validated);
-    }
+    if (!persist) return;
+    const written = await saveConfig(validated);
+    set({ config: written, error: null, bootWarning: null });
+    rememberBootCache(written);
+    await broadcastConfig(written);
   },
 
   upsertItem: async (item) => {
@@ -947,6 +963,21 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       },
     });
     set({ syncStatus: "已停止同步" });
+  },
+
+  saveDayMemories: async (dayMemories) => {
+    await enqueueConfigWrite(async () => {
+      const { config, setConfig } = get();
+      const deletedDayMemories = { ...config.deletedDayMemories };
+      const live = new Set(dayMemories.map((memory) => memory.date));
+      const now = new Date().toISOString();
+      for (const memory of config.dayMemories) {
+        if (!live.has(memory.date)) deletedDayMemories[memory.date] = now;
+      }
+      for (const memory of dayMemories) delete deletedDayMemories[memory.date];
+      await setConfig({ ...config, dayMemories, deletedDayMemories });
+    });
+    if (get().config.couple.inviteCode) void get().syncNow();
   },
 
   syncNow: async () => {

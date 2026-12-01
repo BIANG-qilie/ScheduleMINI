@@ -33,9 +33,8 @@ jobs:
             exit 0
           fi
           printf '%s\n' \
-            '- 安卓主屏幕可以添加「纪念日和倒数日」小组件，和「此刻」分开' \
-            '- 添加时从纪念日，或已经设为倒数日的日程里选一件；可以放多枚，各钉一件' \
-            '- 检查更新不再沿用本地缓存的旧清单' \
+            '- 某一天可以记一份共有短记，最多 6 张照片' \
+            '- 本机命令 schedulemini 和配套 Agent Skill，与桌面应用共用同一份日程' \
             > /tmp/release-notes.md
           gh release create "$TAG" \
             --title "小日程 v${VERSION}" \
@@ -118,9 +117,8 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ${{ steps.names.outputs.release_name }}
           releaseBody: |
-            - 安卓主屏幕可以添加「纪念日和倒数日」小组件，和「此刻」分开
-            - 添加时从纪念日，或已经设为倒数日的日程里选一件；可以放多枚，各钉一件
-            - 检查更新不再沿用本地缓存的旧清单
+            - 某一天可以记一份共有短记，最多 6 张照片
+            - 本机命令 schedulemini 和配套 Agent Skill，与桌面应用共用同一份日程
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
@@ -163,9 +161,8 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ${{ steps.names.outputs.release_name }}
           releaseBody: |
-            - 安卓主屏幕可以添加「纪念日和倒数日」小组件，和「此刻」分开
-            - 添加时从纪念日，或已经设为倒数日的日程里选一件；可以放多枚，各钉一件
-            - 检查更新不再沿用本地缓存的旧清单
+            - 某一天可以记一份共有短记，最多 6 张照片
+            - 本机命令 schedulemini 和配套 Agent Skill，与桌面应用共用同一份日程
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
