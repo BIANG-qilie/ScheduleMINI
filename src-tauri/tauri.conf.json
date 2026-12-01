@@ -71,7 +71,7 @@
     },
     "createUpdaterArtifacts": true,
     "android": {
-      "versionCode": 2027
+      "versionCode": 2028
     }
   },
   "plugins": {
