@@ -56,4 +56,35 @@ describe("mergeDiskAndOutgoing", () => {
     expect(removed.items).toEqual([]);
     expect(removed.deletedItems.same).toBe("2026-11-03T00:00:00.000Z");
   });
+
+  it("keeps a day memory the saving window has not seen", () => {
+    const onDisk = {
+      date: "2026-12-01",
+      note: "一起吃饭",
+      updatedAt: "2026-12-01T12:00:00.000Z",
+      photos: [],
+    };
+    const edited = item({ id: "from-ui", title: "界面", updatedAt: "2026-12-01T13:00:00.000Z" });
+    const kept = mergeDiskAndOutgoing(
+      config([], { dayMemories: [onDisk] }),
+      config([edited]),
+    );
+    expect(kept.items.map((entry) => entry.id)).toEqual(["from-ui"]);
+    expect(kept.dayMemories).toEqual([onDisk]);
+
+    const newer = { ...onDisk, note: "晚饭", updatedAt: "2026-12-01T18:00:00.000Z" };
+    expect(
+      mergeDiskAndOutgoing(
+        config([], { dayMemories: [onDisk] }),
+        config([], { dayMemories: [newer] }),
+      ).dayMemories[0]?.note,
+    ).toBe("晚饭");
+
+    const removed = mergeDiskAndOutgoing(
+      config([], { dayMemories: [onDisk] }),
+      config([], { deletedDayMemories: { "2026-12-01": "2026-12-02T00:00:00.000Z" } }),
+    );
+    expect(removed.dayMemories).toEqual([]);
+    expect(removed.deletedDayMemories["2026-12-01"]).toBe("2026-12-02T00:00:00.000Z");
+  });
 });

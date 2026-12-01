@@ -4,6 +4,10 @@ import {
   type ScheduleItem,
 } from "@/lib/config";
 import {
+  applyDayMemoryTombstones,
+  mergeDayMemoriesLww,
+} from "@/lib/day-memory";
+import {
   applyAnniversaryTombstones,
   applyTombstones,
   mergeAnniversariesLww,
@@ -13,13 +17,17 @@ import {
 
 /**
  * 界面保存前并上磁盘上的配置。
- * CLI 新加的条目只在磁盘上，这里会留下来；墓碑和后写的 updatedAt 仍按同步规则。
+ * 命令行新加的日程、磁盘上更新的共有短记都会留下来；墓碑和后写的 updatedAt 仍按同步规则。
  */
 export function mergeDiskAndOutgoing(disk: AppConfig, outgoing: AppConfig): AppConfig {
   const deletedItems = mergeTombstones(disk.deletedItems, outgoing.deletedItems);
   const deletedAnniversaries = mergeTombstones(
     disk.deletedAnniversaries,
     outgoing.deletedAnniversaries,
+  );
+  const deletedDayMemories = mergeTombstones(
+    disk.deletedDayMemories,
+    outgoing.deletedDayMemories,
   );
   const mergedItems = applyTombstones(
     mergeItemsLww(disk.items, outgoing.items),
@@ -40,6 +48,10 @@ export function mergeDiskAndOutgoing(disk: AppConfig, outgoing: AppConfig): AppC
     mergeAnniversariesLww(disk.anniversaries, outgoing.anniversaries),
     deletedAnniversaries,
   );
+  const dayMemories = applyDayMemoryTombstones(
+    mergeDayMemoriesLww(disk.dayMemories, outgoing.dayMemories),
+    deletedDayMemories,
+  );
   const coexistence =
     (outgoing.coexistence.updatedAt || "") >= (disk.coexistence.updatedAt || "")
       ? outgoing.coexistence
@@ -51,6 +63,8 @@ export function mergeDiskAndOutgoing(disk: AppConfig, outgoing: AppConfig): AppC
     deletedItems,
     anniversaries,
     deletedAnniversaries,
+    dayMemories,
+    deletedDayMemories,
     coexistence,
   });
 }
