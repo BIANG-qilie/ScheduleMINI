@@ -1,0 +1,137 @@
+name: Try-out APK
+
+# 只把发布签名的 APK 作为工作流产物传出来。不创建 Release，不上传 Release，
+# 不打 tag，不写 Sealos / latest.json / android-latest.json。
+# 新工作流必须在默认分支上才能手动跑，所以这个文件在 main。
+# 构建的代码由 checkout_ref 指定，不会因此把功能分支合进 main。
+on:
+  workflow_dispatch:
+    inputs:
+      checkout_ref:
+        description: 要构建的 commit 或分支。不发布。
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.checkout_ref }}
+          fetch-depth: 0
+
+      - name: Record source
+        id: src
+        run: |
+          SHA=$(git rev-parse HEAD)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          git log -1 --oneline
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Bundle semver
+        run: node scripts/prepare-bundle-version.mjs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-level: error
+
+      - name: Build-tools
+        run: |
+          yes | sdkmanager --install "build-tools;35.0.0" >/dev/null
+          echo "ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r27c
+          link-to-sdk: true
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "${ANDROID_KEYSTORE_BASE64}" ]; then
+            echo "ANDROID_KEYSTORE_BASE64 is missing; refusing debug fallback" >&2
+            exit 1
+          fi
+          echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          test -s "$RUNNER_TEMP/release.jks"
+
+      - name: Build APK
+        run: npm run tauri android build -- --apk --config src-tauri/ci-version.json
+        env:
+          NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Verify APK
+        env:
+          EXPECT_VERSION_CODE: "2028"
+          EXPECT_VERSION_NAME: "0.3.4"
+        run: |
+          set -euo pipefail
+          APK=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+          test -f "$APK"
+          "$ANDROID_BUILD_TOOLS/aapt" dump badging "$APK" | tee /tmp/badging.txt
+          pkg=$(sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" /tmp/badging.txt | head -1)
+          vc=$(sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" /tmp/badging.txt | head -1)
+          vn=$(sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" /tmp/badging.txt | head -1)
+          native=$(sed -n "s/^native-code: //p" /tmp/badging.txt | head -1)
+          test "$pkg" = "com.desktop.schedule"
+          test "$vn" = "$EXPECT_VERSION_NAME"
+          test "$vc" = "$EXPECT_VERSION_CODE"
+          echo "$native" | grep -q arm64-v8a
+          "$ANDROID_BUILD_TOOLS/apksigner" verify --print-certs -v "$APK" | tee /tmp/certs.txt
+          grep -q "Verifies" /tmp/certs.txt
+          if grep -q "CN=Android Debug" /tmp/certs.txt; then
+            echo "signed with debug cert; refusing" >&2
+            exit 1
+          fi
+          curl -fsSL -o /tmp/prod.apk \
+            "https://github.com/BIANG-qilie/ScheduleMINI/releases/download/v0.3.4/ScheduleMINI-0.3.4-universal.apk"
+          "$ANDROID_BUILD_TOOLS/apksigner" verify --print-certs /tmp/prod.apk | tee /tmp/prod-certs.txt
+          try=$(sed -n "s/^Signer #1 certificate SHA-256 digest: //p" /tmp/certs.txt | head -1)
+          prod=$(sed -n "s/^Signer #1 certificate SHA-256 digest: //p" /tmp/prod-certs.txt | head -1)
+          test -n "$try"
+          test "$try" = "$prod"
+          echo "signer matches v0.3.4 production APK"
+          OUT="ScheduleMINI-${EXPECT_VERSION_NAME}-tryout-${{ steps.src.outputs.short }}.apk"
+          cp "$APK" "$OUT"
+          echo "apk=$OUT" >> "$GITHUB_OUTPUT"
+          sha256sum "$OUT"
+        id: verify
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schedulemini-tryout-${{ steps.src.outputs.short }}
+          path: ScheduleMINI-0.3.4-tryout-${{ steps.src.outputs.short }}.apk
+          if-no-files-found: error
+          retention-days: 7
