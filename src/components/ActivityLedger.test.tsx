@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActivityLedger } from "@/components/ActivityLedger";
@@ -163,5 +163,121 @@ describe("ActivityLedger", () => {
     const back = document.querySelector<HTMLElement>(".ledger-face-back");
     expect(back?.style.transform).toBe("rotateX(180deg)");
     expect(back?.className).toContain("ledger-face-off");
+    expect(back?.querySelector(".back-mark")?.textContent).toBe("12月2日");
+    expect(back?.querySelector(".back-rule")).toBeTruthy();
+    expect(back?.querySelector(".ledger-card")).toBeNull();
+    expect(back?.textContent).not.toContain("还在");
+  });
+
+  it("三页时在最早一页点今天，一次落到最新一页", async () => {
+    const user = userEvent.setup();
+    const events = ["最早一页", "中间一页", "最新一页"].map((title, index) => {
+      const at = ["2026-11-30T02:00:00.000Z", "2026-12-01T02:00:00.000Z", "2026-12-02T02:00:00.000Z"][index]!;
+      return commitActivity([], itemChangeDrafts(null, item(title, title), "member-self"), at, () => title)[0]!;
+    });
+    const { rerender } = render(
+      <ActivityLedger
+        events={events}
+        selfMemberId="member-self"
+        items={[]}
+        anniversaries={[]}
+        dayMemories={[]}
+        onOpen={vi.fn()}
+        now={now}
+        layout="phone"
+        reducedMotion
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "翻到12月1日" }));
+    await user.click(screen.getByRole("button", { name: "翻到11月30日" }));
+    expect(screen.getByRole("heading", { name: "11月30日" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "今天" }));
+    expect(screen.getByRole("heading", { name: "12月2日" })).toBeTruthy();
+    expect(screen.getByText("最新一页")).toBeTruthy();
+    expect(screen.queryByText("中间一页")).toBeNull();
+    expect(screen.queryByText("最早一页")).toBeNull();
+
+    rerender(
+      <ActivityLedger
+        events={events}
+        selfMemberId="member-self"
+        items={[]}
+        anniversaries={[]}
+        dayMemories={[]}
+        onOpen={vi.fn()}
+        now={now}
+        layout="phone"
+        reducedMotion
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "翻到12月1日" }));
+    await user.click(screen.getByRole("button", { name: "翻到11月30日" }));
+    rerender(
+      <ActivityLedger
+        events={events}
+        selfMemberId="member-self"
+        items={[]}
+        anniversaries={[]}
+        dayMemories={[]}
+        onOpen={vi.fn()}
+        now={now}
+        layout="phone"
+        reducedMotion={false}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "今天" }));
+    const leaf = document.querySelector<HTMLElement>("[data-ledger-leaf]");
+    expect(leaf?.dataset.flip).toBe("on");
+    expect(leaf?.textContent).toContain("最新一页");
+    expect(document.querySelector(".ledger-under")?.textContent).toContain("最早一页");
+    expect(document.querySelector(".ledger-under")?.textContent).not.toContain("中间一页");
+    const back = document.querySelector(".ledger-face-back");
+    expect(back?.querySelector(".back-mark")?.textContent).toBe("12月2日");
+    expect(back?.querySelector(".ledger-card")).toBeNull();
+  });
+
+  it("拖着翻时不把捕获留在藏起来的那一页", () => {
+    const proto = HTMLElement.prototype as HTMLElement & {
+      setPointerCapture: (pointerId: number) => void;
+    };
+    if (typeof proto.setPointerCapture !== "function") proto.setPointerCapture = () => {};
+    const capture = vi.spyOn(proto, "setPointerCapture");
+    const events = commitActivity(
+      [],
+      itemChangeDrafts(null, item("live", "还在"), "member-self"),
+      "2026-12-02T01:00:00.000Z",
+      () => "live-event",
+    ).concat(
+      commitActivity(
+        [],
+        itemChangeDrafts(null, item("old", "昨天的课"), "member-self"),
+        "2026-12-01T10:00:00.000Z",
+        () => "old-event",
+      ),
+    );
+    renderLedger(events, {
+      layout: "phone",
+      reducedMotion: false,
+      items: [item("live", "还在"), item("old", "昨天的课")],
+    });
+    const body = document.querySelector<HTMLElement>(".ledger-phone .ledger-page-body");
+    expect(body).toBeTruthy();
+    Object.defineProperty(body!, "scrollTop", { value: 0, configurable: true });
+    Object.defineProperty(body!, "clientHeight", { value: 480, configurable: true });
+    Object.defineProperty(body!, "scrollHeight", { value: 480, configurable: true });
+    fireEvent.pointerDown(body!, { clientY: 500, pointerId: 4 });
+    fireEvent.pointerMove(document, { clientY: 400, pointerId: 4 });
+    expect(document.querySelector(".ledger-rest-quiet")).toBeTruthy();
+    const leaf = document.querySelector<HTMLElement>("[data-ledger-leaf]");
+    const mid = leaf?.style.transform ?? "";
+    expect(mid).toMatch(/rotateX\(/);
+    expect(mid).not.toMatch(/rotateX\(\s*-/);
+    fireEvent.pointerMove(body!, { clientY: 220, pointerId: 4, bubbles: false });
+    expect(leaf?.style.transform).toBe(mid);
+    fireEvent.pointerMove(document, { clientY: 220, pointerId: 4 });
+    expect(leaf?.style.transform).not.toBe(mid);
+    expect(capture).not.toHaveBeenCalled();
+    fireEvent.pointerUp(document, { clientY: 220, pointerId: 4 });
+    capture.mockRestore();
   });
 });

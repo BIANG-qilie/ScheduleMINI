@@ -102,6 +102,7 @@ function LedgerCardView({
   onOpen: (target: ActivityTarget) => void;
 }) {
   const thumbs = usePhotoThumbs(card.memoryDate, card.photos);
+  const photoIds = card.photos.map((photo) => photo.id).join(" ");
   const body = (
     <>
       <span className={`ledger-mark ledger-mark-${card.kind}`} aria-hidden>
@@ -126,13 +127,19 @@ function LedgerCardView({
   const className = `ledger-card ledger-card-${card.kind}`;
   if (card.target && card.kind !== "gone") {
     return (
-      <button type="button" className={className} data-kind={card.kind} onClick={() => onOpen(card.target!)}>
+      <button
+        type="button"
+        className={className}
+        data-kind={card.kind}
+        data-photo-ids={photoIds || undefined}
+        onClick={() => onOpen(card.target!)}
+      >
         {body}
       </button>
     );
   }
   return (
-    <div className={className} data-kind={card.kind}>
+    <div className={className} data-kind={card.kind} data-photo-ids={photoIds || undefined}>
       {body}
     </div>
   );
@@ -145,8 +152,6 @@ function SheetBody({
   scrolling,
   bodyRef,
   onPointerDown,
-  onPointerMove,
-  onPointerUp,
 }: {
   page: LedgerPage | null;
   empty: boolean;
@@ -154,17 +159,12 @@ function SheetBody({
   scrolling: boolean;
   bodyRef?: Ref<HTMLDivElement>;
   onPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  onPointerMove?: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  onPointerUp?: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
   return (
     <div
       ref={bodyRef}
       className={cn("ledger-page-body", !scrolling && "ledger-page-body-still")}
       onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
     >
       {empty ? <p className="ledger-empty">{ACTIVITY_EMPTY}</p> : null}
       {page?.cards.map((card) => (
@@ -183,8 +183,6 @@ function Sheet({
   scrolling,
   bodyRef,
   onBodyPointerDown,
-  onBodyPointerMove,
-  onBodyPointerUp,
 }: {
   page: LedgerPage | null;
   empty?: boolean;
@@ -194,8 +192,6 @@ function Sheet({
   scrolling: boolean;
   bodyRef?: Ref<HTMLDivElement>;
   onBodyPointerDown?: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  onBodyPointerMove?: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  onBodyPointerUp?: (event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
   const blank = !page && !empty;
   return (
@@ -218,8 +214,6 @@ function Sheet({
           scrolling={scrolling}
           bodyRef={bodyRef}
           onPointerDown={onBodyPointerDown}
-          onPointerMove={onBodyPointerMove}
-          onPointerUp={onBodyPointerUp}
         />
       )}
       {blank || !foot ? null : <footer className="ledger-page-foot">{foot}</footer>}
@@ -268,10 +262,13 @@ function PaperFaces({
       <div className={cn("ledger-face ledger-face-front", fadeClass)} style={fade ? undefined : { opacity }}>
         <Sheet page={page} empty={empty} onOpen={onOpen} scrolling={false} />
       </div>
-      <div
+      <article
         className={cn("ledger-face ledger-face-back", fadeClass)}
-        style={{ transform: "rotateX(180deg)", opacity: fade ? undefined : opacity }}
-      />
+        style={{ transform: "rotateX(180deg)", ...(fade ? {} : { opacity }) }}
+      >
+        <p className="back-mark">{page?.label}</p>
+        <i className="back-rule" />
+      </article>
     </>
   );
 }
@@ -316,12 +313,16 @@ export function ActivityLedger({
   const seenNewest = useRef(newestKey);
   const [turn, setTurn] = useState<{ from: number; to: number; animate: boolean } | null>(null);
   const [angle, setAngle] = useState(0);
+  const angleRef = useRef(0);
   const bodyRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{
     y: number;
     dir: "earlier" | "newer" | "undecided" | "scroll";
     pointer: number;
+    from: number;
   } | null>(null);
+  const detachDrag = useRef<(() => void) | null>(null);
+  const gesture = useRef({ safeIndex: 0, newer: false, earlier: false, reduced: false, busy: false });
 
   useEffect(() => {
     if (seenNewest.current !== newestKey) {
@@ -337,6 +338,7 @@ export function ActivityLedger({
     const id = window.setTimeout(() => {
       setIndex(turn.to);
       setTurn(null);
+      angleRef.current = 0;
       setAngle(0);
     }, FLIP_MS + 40);
     return () => window.clearTimeout(id);
@@ -346,6 +348,18 @@ export function ActivityLedger({
   const current = pages[safeIndex] ?? null;
   const earlierPage = safeIndex > 0 ? pages[safeIndex - 1] : null;
   const newerExists = safeIndex < pages.length - 1;
+  gesture.current = {
+    safeIndex,
+    newer: newerExists,
+    earlier: Boolean(earlierPage),
+    reduced,
+    busy: Boolean(turn?.animate),
+  };
+
+  const publishAngle = (value: number) => {
+    angleRef.current = value;
+    setAngle(value);
+  };
 
   const go = (to: number) => {
     if (to < 0 || to >= pages.length || to === safeIndex || turn) return;
@@ -354,70 +368,86 @@ export function ActivityLedger({
       return;
     }
     const from = safeIndex;
-    setAngle(to < from ? 0 : 180);
+    publishAngle(to < from ? 0 : 180);
     setTurn({ from, to, animate: true });
   };
 
-  const onBodyPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (turn || reduced) return;
-    if ((event.target as HTMLElement).closest("button")) return;
-    const scroller = bodyRef.current;
-    drag.current = { y: event.clientY, dir: "undecided", pointer: event.pointerId };
-    if (!scroller) return;
-  };
-
-  const onBodyPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const state = drag.current;
-    if (!state || state.dir === "scroll" || turn?.animate) return;
-    const scroller = bodyRef.current;
-    const dy = event.clientY - state.y;
-    if (state.dir === "undecided") {
-      if (Math.abs(dy) < 12) return;
-      const atTop = !scroller || scroller.scrollTop <= 0;
-      const atBottom =
-        !scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
-      if (dy > 0 && atTop && newerExists) state.dir = "newer";
-      else if (dy < 0 && atBottom && earlierPage) state.dir = "earlier";
-      else {
-        state.dir = "scroll";
-        return;
-      }
-      event.currentTarget.setPointerCapture(state.pointer);
-    }
-    const distance = state.dir === "earlier" ? -dy : dy;
-    const progress = state.dir === "earlier" ? distance / 280 : 1 - distance / 280;
-    const next = upwardFlipAngle(state.dir === "earlier" ? distance / 280 : progress);
-    const to = state.dir === "earlier" ? safeIndex - 1 : safeIndex + 1;
-    setTurn({ from: safeIndex, to, animate: false });
-    setAngle(next);
-  };
-
   const frame = useRef(0);
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      detachDrag.current?.();
+    },
+    [],
+  );
 
-  const onBodyPointerUp = () => {
-    const state = drag.current;
-    drag.current = null;
-    if (!state || state.dir === "undecided" || state.dir === "scroll") return;
-    const dir = state.dir;
-    const commit = dir === "earlier" ? angle > 70 : angle < 110;
-    const toAngle = commit ? (dir === "earlier" ? 180 : 0) : dir === "earlier" ? 0 : 180;
-    const commitTo = commit ? (dir === "earlier" ? safeIndex - 1 : safeIndex + 1) : null;
-    const fromAngle = angle;
-    const started = performance.now();
-    const tick = (nowTime: number) => {
-      const t = Math.min(1, (nowTime - started) / 260);
-      const eased = 1 - (1 - t) ** 3;
-      setAngle(Math.min(180, Math.max(0, fromAngle + (toAngle - fromAngle) * eased)));
-      if (t < 1) {
-        frame.current = requestAnimationFrame(tick);
-        return;
+  const onBodyPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (gesture.current.busy || gesture.current.reduced || drag.current) return;
+    if ((event.target as HTMLElement).closest("button")) return;
+    const pointer = event.pointerId;
+    drag.current = { y: event.clientY, dir: "undecided", pointer, from: gesture.current.safeIndex };
+    const move = (ev: PointerEvent) => {
+      const state = drag.current;
+      if (!state || ev.pointerId !== state.pointer || state.dir === "scroll" || gesture.current.busy) return;
+      const scroller = bodyRef.current;
+      const dy = ev.clientY - state.y;
+      if (state.dir === "undecided") {
+        if (Math.abs(dy) < 12) return;
+        const atTop = !scroller || scroller.scrollTop <= 0;
+        const atBottom =
+          !scroller || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+        const here = gesture.current;
+        if (dy > 0 && atTop && here.newer) state.dir = "newer";
+        else if (dy < 0 && atBottom && here.earlier) state.dir = "earlier";
+        else {
+          state.dir = "scroll";
+          return;
+        }
+        state.from = here.safeIndex;
       }
-      if (commitTo != null) setIndex(commitTo);
-      setTurn(null);
-      setAngle(0);
+      const distance = state.dir === "earlier" ? -dy : dy;
+      const progress = state.dir === "earlier" ? distance / 280 : 1 - distance / 280;
+      const next = upwardFlipAngle(state.dir === "earlier" ? distance / 280 : progress);
+      const to = state.dir === "earlier" ? state.from - 1 : state.from + 1;
+      setTurn({ from: state.from, to, animate: false });
+      publishAngle(next);
     };
-    frame.current = requestAnimationFrame(tick);
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointer) return;
+      detach();
+      const state = drag.current;
+      drag.current = null;
+      if (!state || state.dir === "undecided" || state.dir === "scroll") return;
+      const dir = state.dir;
+      const fromAngle = angleRef.current;
+      const commit = dir === "earlier" ? fromAngle > 70 : fromAngle < 110;
+      const toAngle = commit ? (dir === "earlier" ? 180 : 0) : dir === "earlier" ? 0 : 180;
+      const commitTo = commit ? (dir === "earlier" ? state.from - 1 : state.from + 1) : null;
+      const started = performance.now();
+      const tick = (nowTime: number) => {
+        const t = Math.min(1, (nowTime - started) / 260);
+        const eased = 1 - (1 - t) ** 3;
+        publishAngle(Math.min(180, Math.max(0, fromAngle + (toAngle - fromAngle) * eased)));
+        if (t < 1) {
+          frame.current = requestAnimationFrame(tick);
+          return;
+        }
+        if (commitTo != null) setIndex(commitTo);
+        setTurn(null);
+        publishAngle(0);
+      };
+      frame.current = requestAnimationFrame(tick);
+    };
+    const detach = () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
+      detachDrag.current = null;
+    };
+    detachDrag.current = detach;
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
   };
 
   const emptyToday: LedgerPage | null = today
@@ -495,7 +525,7 @@ export function ActivityLedger({
 
   return (
     <div className="ledger-phone" data-ledger="phone" data-reduced={reduced ? "true" : "false"}>
-      <Binding todayTab={newerExists ? { onFlip: () => go(safeIndex + 1) } : null} />
+      <Binding todayTab={newerExists ? { onFlip: () => go(pages.length - 1) } : null} />
       <div className={cn("ledger-rest", turn && "ledger-rest-quiet")}>
         <Sheet
           page={shown}
@@ -505,8 +535,6 @@ export function ActivityLedger({
           bodyRef={bodyRef}
           foot={pages.length === 0 ? <span className="ledger-foot-now">今天</span> : phoneFoot}
           onBodyPointerDown={onBodyPointerDown}
-          onBodyPointerMove={onBodyPointerMove}
-          onBodyPointerUp={onBodyPointerUp}
         />
       </div>
       {turn && shown ? (

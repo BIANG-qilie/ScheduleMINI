@@ -1455,10 +1455,13 @@ body.widget-body #root {
   text-underline-offset: 4px;
 }
 
-/* 记录册。手机是上边装订的拍纸本，翻页只动 transform / 纸面 opacity。 */
+/* 记录册。手机是上边装订的拍纸本，翻页只动 transform / 纸面 opacity。
+   叶子要能画进标题栏。圆角和裁切留在每张纸面上，不放在 preserve-3d 盒上。 */
 .phone-shell {
   position: relative;
 }
+.phone-shell:has(.phone-main-ledger),
+.phone-shell:has(.phone-main-ledger) .phone-top,
 .phone-main.phone-main-ledger {
   overflow: visible;
 }
@@ -1827,23 +1830,26 @@ button.ledger-card {
   animation: ledger-face-on 720ms linear forwards;
 }
 @keyframes ledger-face-off {
-  0%, 66% { opacity: 1; }
+  0%,
+  66.666% { opacity: 1; }
+  83.333% { opacity: 0.5; }
   100% { opacity: 0; }
 }
 @keyframes ledger-face-on {
   0% { opacity: 0; }
-  34%, 100% { opacity: 1; }
+  16.667% { opacity: 0.5; }
+  33.333%,
+  100% { opacity: 1; }
 }
 .ledger-face {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  border-radius: 0 0 16px 16px;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  transition: opacity 180ms linear;
 }
 .ledger-face-front {
+  border-radius: 0 0 16px 16px;
   background:
     linear-gradient(180deg, #efe3d2 0 14px, transparent 28px),
     linear-gradient(180deg, #fffaf1, #f7f0e4 28%, #f3eadc);
@@ -1851,10 +1857,26 @@ button.ledger-card {
   border-top: 0;
 }
 .ledger-face-back {
-  background: linear-gradient(180deg, #e7d9c6, #f3eadc 30%, #efe4d4);
-  border: 1px solid #cbbba4;
-  border-bottom: 0;
   border-radius: 16px 16px 0 0;
+  background: linear-gradient(180deg, #cfc0a8, #e6d8c2 30%, #efe6d4);
+  border: 1px solid #c3b196;
+  border-bottom: 0;
+  box-shadow: inset 0 -36px 42px -28px rgba(80, 50, 30, 0.28);
+}
+.ledger-face-back .back-mark {
+  margin: 22% 0 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 22px;
+  letter-spacing: 0.18em;
+  color: rgba(80, 50, 30, 0.28);
+}
+.ledger-face-back .back-rule {
+  display: block;
+  width: 42%;
+  height: 1px;
+  margin: 14px auto 0;
+  background: rgba(80, 50, 30, 0.16);
 }
 .ledger-face .ledger-page {
   height: 100%;

@@ -6,6 +6,7 @@ import {
   shanghaiStamp,
   upwardFlipAngle,
   upwardFlipFaceOpacity,
+  upwardFlipKeyframeOpacity,
 } from "@/lib/ledger-book";
 
 const self = "member-self";
@@ -30,6 +31,21 @@ describe("ledger book", () => {
     expect(flip).toContain("rotateX(180deg)");
     expect(flip).toContain("rotateX(0deg)");
     expect(flip).not.toMatch(/rotateX\(\s*-/);
+    expect(upwardFlipKeyframeOpacity("off", 0)).toBe(1);
+    expect(upwardFlipKeyframeOpacity("off", 120 / 180)).toBe(1);
+    expect(upwardFlipKeyframeOpacity("off", 150 / 180)).toBeCloseTo(0.5);
+    expect(upwardFlipKeyframeOpacity("off", 1)).toBe(0);
+    expect(upwardFlipKeyframeOpacity("on", 0)).toBe(0);
+    expect(upwardFlipKeyframeOpacity("on", (180 - 150) / 180)).toBeCloseTo(0.5);
+    expect(upwardFlipKeyframeOpacity("on", (180 - 120) / 180)).toBeCloseTo(1);
+    expect(upwardFlipKeyframeOpacity("on", (180 - 90) / 180)).toBe(1);
+    expect(flip).toContain("66.666% { opacity: 1; }");
+    expect(flip).toContain("83.333% { opacity: 0.5; }");
+    expect(flip).toContain("16.667% { opacity: 0.5; }");
+    expect(flip).toContain("33.333%");
+    expect(css).not.toMatch(/\.ledger-stage\s*\{[^}]*opacity\s*:/);
+    expect(css).not.toMatch(/\.ledger-leaf\s*\{[^}]*opacity\s*:/);
+    expect(css).not.toMatch(/\.ledger-face\s*\{[^}]*transition\s*:/);
   });
 
   it("按上海日历日分页，页内从早到晚，不拿旧 updatedAt 编日子", () => {
@@ -204,5 +220,144 @@ describe("ledger book", () => {
     expect(text).not.toContain("已经不在了");
     expect(text).not.toContain("在一起的时间");
     expect(text).not.toContain("改了称呼");
+  });
+
+  it("同一天两次加照片，前一张仍是第一次的；删掉一张只留还在的", () => {
+    const memory = (photos: DayMemory["photos"]): DayMemory => ({
+      date: "2026-12-02",
+      note: "",
+      updatedAt: "2026-12-02T06:00:00.000Z",
+      photos,
+    });
+    const photo = (id: string): DayMemory["photos"][number] => ({
+      id,
+      file: `${id}abcdef.jpg`,
+      mime: "image/jpeg",
+      bytes: 8,
+    });
+    const first = event({
+      id: "add-1",
+      at: "2026-12-02T01:00:00.000Z",
+      memberId: self,
+      type: "memory.photos.add",
+      date: "2026-12-02",
+      count: 1,
+      refs: ["p1"],
+    });
+    const second = event({
+      id: "add-2",
+      at: "2026-12-02T05:00:00.000Z",
+      memberId: self,
+      type: "memory.photos.add",
+      date: "2026-12-02",
+      count: 2,
+      refs: ["p2", "p3"],
+    });
+    const pages = buildLedgerBook([second, first], self, {
+      items: [],
+      anniversaries: [],
+      dayMemories: [memory([photo("p1"), photo("p2"), photo("p3")])],
+    });
+    const cards = pages[0]?.cards ?? [];
+    expect(cards.map((card) => card.photos.map((item) => item.id))).toEqual([["p1"], ["p2", "p3"]]);
+
+    const afterDelete = buildLedgerBook([first, second], self, {
+      items: [],
+      anniversaries: [],
+      dayMemories: [memory([photo("p1"), photo("p3")])],
+    });
+    expect(afterDelete[0]?.cards.map((card) => card.photos.map((item) => item.id))).toEqual([
+      ["p1"],
+      ["p3"],
+    ]);
+  });
+
+  it("旧的加照片没有 refs：没删过就按追加顺序切开，删过就不猜", () => {
+    const memory = (ids: string[]): DayMemory => ({
+      date: "2026-12-02",
+      note: "",
+      updatedAt: "2026-12-02T06:00:00.000Z",
+      photos: ids.map((id) => ({
+        id,
+        file: `${id}abcdef.jpg`,
+        mime: "image/jpeg",
+        bytes: 8,
+      })),
+    });
+    const add = (id: string, at: string, count: number): ActivityEvent =>
+      event({
+        id,
+        at,
+        memberId: self,
+        type: "memory.photos.add",
+        date: "2026-12-02",
+        count,
+      });
+    const kept = buildLedgerBook(
+      [add("early", "2026-12-02T01:00:00.000Z", 1), add("late", "2026-12-02T05:00:00.000Z", 2)],
+      self,
+      { items: [], anniversaries: [], dayMemories: [memory(["p1", "p2", "p3"])] },
+    );
+    expect(kept[0]?.cards.map((card) => card.photos.map((item) => item.id))).toEqual([
+      ["p1"],
+      ["p2", "p3"],
+    ]);
+    const guessed = buildLedgerBook(
+      [
+        add("early", "2026-12-02T01:00:00.000Z", 2),
+        event({
+          id: "gone",
+          at: "2026-12-02T03:00:00.000Z",
+          memberId: self,
+          type: "memory.photo.remove",
+          date: "2026-12-02",
+          count: 1,
+        }),
+      ],
+      self,
+      { items: [], anniversaries: [], dayMemories: [memory(["p3"])] },
+    );
+    expect(guessed[0]?.cards.find((card) => card.id === "early")?.photos).toEqual([]);
+  });
+
+  it("两分钟里的两次加照片合成一条，refs 按先后接上", () => {
+    const pages = buildLedgerBook(
+      [
+        event({
+          id: "add-1",
+          at: "2026-12-02T01:00:00.000Z",
+          memberId: self,
+          type: "memory.photos.add",
+          date: "2026-12-02",
+          count: 1,
+          refs: ["p1"],
+        }),
+        event({
+          id: "add-2",
+          at: "2026-12-02T01:00:30.000Z",
+          memberId: self,
+          type: "memory.photos.add",
+          date: "2026-12-02",
+          count: 1,
+          refs: ["p2"],
+        }),
+      ],
+      self,
+      {
+        items: [],
+        anniversaries: [],
+        dayMemories: [{
+          date: "2026-12-02",
+          note: "",
+          updatedAt: "2026-12-02T01:00:30.000Z",
+          photos: [
+            { id: "p1", file: "p1abcdef.jpg", mime: "image/jpeg", bytes: 8 },
+            { id: "p2", file: "p2abcdef.jpg", mime: "image/jpeg", bytes: 8 },
+          ],
+        }],
+      },
+    );
+    expect(pages[0]?.cards).toHaveLength(1);
+    expect(pages[0]?.cards[0]?.photos.map((photo) => photo.id)).toEqual(["p1", "p2"]);
   });
 });

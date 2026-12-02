@@ -159,6 +159,7 @@ describe("记录册", () => {
     );
     expect(drafts.map((draft) => draft.type)).toEqual(["memory.photos.add"]);
     expect(drafts[0]?.count).toBe(2);
+    expect(drafts[0]?.refs).toEqual(["p1", "p2"]);
     const [event] = commitActivity([], drafts, "2026-12-02T05:00:00.000Z", () => "photo");
     expect(activityText(event, self)).toBe("对方在3月2日加了2张照片");
     expect(JSON.stringify(event)).not.toMatch(/jpeg|bytes|file/);

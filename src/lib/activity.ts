@@ -257,14 +257,15 @@ export function memoryChangeDrafts(
     }
     const beforeIds = new Set((left?.photos ?? []).map((photo) => photo.id));
     const afterIds = new Set(right.photos.map((photo) => photo.id));
-    const added = right.photos.filter((photo) => !beforeIds.has(photo.id)).length;
+    const addedPhotos = right.photos.filter((photo) => !beforeIds.has(photo.id));
     const removed = (left?.photos ?? []).filter((photo) => !afterIds.has(photo.id)).length;
-    if (added > 0) {
+    if (addedPhotos.length > 0) {
       drafts.push({
         memberId,
         type: "memory.photos.add",
         date,
-        count: added,
+        count: addedPhotos.length,
+        refs: addedPhotos.map((photo) => photo.id),
         title: dayLabel(date),
       });
     }
@@ -399,6 +400,17 @@ function canFold(prev: Burst & { at: string }, next: Burst & { at: string }) {
   return false;
 }
 
+function mergeIdList(prev: string[], next: string[]) {
+  const seen = new Set<string>();
+  const refs: string[] = [];
+  for (const id of [...prev, ...next]) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    refs.push(id);
+  }
+  return refs;
+}
+
 function mergeBurst<T extends Burst>(prev: T, next: T): T {
   const type =
     prev.type === "item.create" && next.type === "item.update"
@@ -407,11 +419,13 @@ function mergeBurst<T extends Burst>(prev: T, next: T): T {
         ? "anniversary.create"
         : next.type;
   let count = next.count;
-  if (
+  let refs = next.refs ?? prev.refs;
+  const photoFold =
     (prev.type === "memory.photos.add" && next.type === "memory.photos.add") ||
-    (prev.type === "memory.photo.remove" && next.type === "memory.photo.remove")
-  ) {
+    (prev.type === "memory.photo.remove" && next.type === "memory.photo.remove");
+  if (photoFold) {
     count = (prev.count ?? 1) + (next.count ?? 1);
+    refs = prev.refs?.length && next.refs?.length ? mergeIdList(prev.refs, next.refs) : undefined;
   }
   let summary = next.summary ?? prev.summary;
   if (prev.type === "profile.update" && next.type === "profile.update") {
@@ -431,7 +445,7 @@ function mergeBurst<T extends Burst>(prev: T, next: T): T {
     title: next.title ?? prev.title,
     owner: next.owner ?? prev.owner,
     date: next.date ?? prev.date,
-    refs: next.refs ?? prev.refs,
+    refs,
   };
 }
 

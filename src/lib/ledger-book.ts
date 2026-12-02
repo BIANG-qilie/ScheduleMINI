@@ -53,6 +53,13 @@ export function upwardFlipFaceOpacity(angle: number) {
   return 1 - (angle - 120) / 60;
 }
 
+/** off 是 0°→180°，on 是 180°→0°。进度 0–1 上的纸面透明度。 */
+export function upwardFlipKeyframeOpacity(direction: "off" | "on", progress: number) {
+  const clamped = Math.min(1, Math.max(0, progress));
+  const angle = direction === "off" ? clamped * 180 : (1 - clamped) * 180;
+  return upwardFlipFaceOpacity(angle);
+}
+
 export function shanghaiStamp(at: string | Date): ShanghaiStamp | null {
   const date = at instanceof Date ? at : new Date(at);
   if (Number.isNaN(date.getTime())) return null;
@@ -110,22 +117,75 @@ function batchUpdate(summary: string | undefined, count: number) {
   return `改了 ${count} 条的标签`;
 }
 
-function stillPhotos(event: ActivityEvent, dayMemories: readonly DayMemory[]): LedgerPhoto[] {
-  if (event.type !== "memory.photos.add" || !event.date) return [];
-  const memory = dayMemories.find((item) => item.date === event.date);
-  if (!memory || memory.photos.length === 0) return [];
-  const count = event.count ?? memory.photos.length;
-  return memory.photos.slice(-count).map((photo) => ({
-    id: photo.id,
-    file: photo.file,
-    mime: photo.mime,
-  }));
+function toLedgerPhoto(photo: DayMemory["photos"][number]): LedgerPhoto {
+  return { id: photo.id, file: photo.file, mime: photo.mime };
+}
+
+/**
+ * 有 refs 时只显示这一天还在的那些 id，按 refs 顺序。
+ * 旧事件没有 refs：这一天只有追加、没有删过，才按照片数组的追加顺序切成连续段。
+ * 删过又没有 refs，不猜。
+ */
+function photosForAdds(
+  events: readonly ActivityEvent[],
+  dayMemories: readonly DayMemory[],
+): Map<string, LedgerPhoto[]> {
+  const byDate = new Map<string, ActivityEvent[]>();
+  for (const event of events) {
+    if (!event.date) continue;
+    if (
+      event.type !== "memory.photos.add" &&
+      event.type !== "memory.photo.remove" &&
+      event.type !== "memory.delete"
+    ) {
+      continue;
+    }
+    const list = byDate.get(event.date) ?? [];
+    list.push(event);
+    byDate.set(event.date, list);
+  }
+  const assigned = new Map<string, LedgerPhoto[]>();
+  for (const [date, list] of byDate) {
+    const current = dayMemories.find((item) => item.date === date)?.photos ?? [];
+    const byId = new Map(current.map((photo) => [photo.id, photo]));
+    const removed = list.some(
+      (event) => event.type === "memory.photo.remove" || event.type === "memory.delete",
+    );
+    const adds = list
+      .filter((event) => event.type === "memory.photos.add")
+      .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+    const claimed = new Set<string>();
+    for (const add of adds) {
+      if (!add.refs?.length) continue;
+      assigned.set(
+        add.id,
+        add.refs.flatMap((id) => {
+          const photo = byId.get(id);
+          return photo ? [toLedgerPhoto(photo)] : [];
+        }),
+      );
+      for (const id of add.refs) claimed.add(id);
+    }
+    const legacy = adds.filter((add) => !add.refs?.length);
+    if (removed) {
+      for (const add of legacy) assigned.set(add.id, []);
+      continue;
+    }
+    const pool = current.filter((photo) => !claimed.has(photo.id));
+    let cursor = 0;
+    for (const add of legacy) {
+      const count = add.count ?? 1;
+      assigned.set(add.id, pool.slice(cursor, cursor + count).map(toLedgerPhoto));
+      cursor += count;
+    }
+  }
+  return assigned;
 }
 
 function cardOf(
   event: ActivityEvent,
   selfMemberId: string,
-  dayMemories: readonly DayMemory[],
+  photos: ReadonlyMap<string, LedgerPhoto[]>,
   ctx: {
     items: readonly { id: string }[];
     anniversaries: readonly Anniversary[];
@@ -166,7 +226,7 @@ function cardOf(
         ...base,
         kind: "photo",
         object: photoLine("加了", event.count),
-        photos: stillPhotos(event, dayMemories),
+        photos: photos.get(event.id) ?? [],
         memoryDate: event.date,
       };
     case "memory.photo.remove":
@@ -211,11 +271,13 @@ export function buildLedgerBook(
     dayMemories: readonly DayMemory[];
   },
 ): LedgerPage[] {
+  const folded = foldedActivityEvents(events, selfMemberId);
+  const photos = photosForAdds(folded, ctx.dayMemories);
   const pages = new Map<string, LedgerPage>();
-  for (const event of foldedActivityEvents(events, selfMemberId)) {
+  for (const event of folded) {
     const stamp = shanghaiStamp(event.at);
     if (!stamp) continue;
-    const built = cardOf(event, selfMemberId, ctx.dayMemories, ctx);
+    const built = cardOf(event, selfMemberId, photos, ctx);
     const who = event.memberId === selfMemberId ? "我" : "对方";
     const card: LedgerCard = { ...built, photos: built.photos, meta: `${who} · ${stamp.clock}` };
     const page = pages.get(stamp.dayKey) ?? {

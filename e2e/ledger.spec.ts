@@ -1,6 +1,28 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const empty = "从这次更新起，会把双方的改动记在这里。";
+const key = "desktop-schedule-widget:config";
+
+async function seed(page: Page, apply: (config: Record<string, unknown>, self: string) => void) {
+  await page.goto("/");
+  await page.evaluate(
+    ({ storageKey, source }) => {
+      const config = JSON.parse(localStorage.getItem(storageKey) ?? "{}") as {
+        couple?: { memberId?: string };
+      };
+      const self = config.couple?.memberId ?? "";
+      const fn = new Function(
+        "config",
+        "self",
+        `return (${source})(config, self);`,
+      ) as (config: Record<string, unknown>, self: string) => void;
+      fn(config, self);
+      localStorage.setItem(storageKey, JSON.stringify(config));
+    },
+    { storageKey: key, source: apply.toString() },
+  );
+  await page.reload();
+}
 
 test.describe("记录册", () => {
   test("电脑打开是左右两页，空的时候只有这一句", async ({ page }) => {
@@ -20,5 +42,156 @@ test.describe("记录册", () => {
     await expect(page.locator(".ledger-phone")).toBeVisible();
     await expect(page.locator(".ledger-stitches")).toBeVisible();
     await expect(page.locator(".ledger-spread")).toHaveCount(0);
+  });
+
+  test("同一天两次加的照片各自留在自己的卡片上", async ({ page }) => {
+    await seed(page, (config, self) => {
+      config.dayMemories = [{
+        date: "2026-12-02",
+        note: "",
+        updatedAt: "2026-12-02T06:00:00.000Z",
+        photos: [
+          { id: "photo-a", file: "photoaaa1.jpg", mime: "image/jpeg", bytes: 10 },
+          { id: "photo-b", file: "photobbb1.jpg", mime: "image/jpeg", bytes: 10 },
+          { id: "photo-c", file: "photoccc1.jpg", mime: "image/jpeg", bytes: 10 },
+        ],
+      }];
+      config.activity = [
+        {
+          id: "add-1",
+          at: "2026-12-02T01:00:00.000Z",
+          memberId: self,
+          type: "memory.photos.add",
+          date: "2026-12-02",
+          count: 1,
+          refs: ["photo-a"],
+        },
+        {
+          id: "add-2",
+          at: "2026-12-02T05:00:00.000Z",
+          memberId: self,
+          type: "memory.photos.add",
+          date: "2026-12-02",
+          count: 2,
+          refs: ["photo-b", "photo-c"],
+        },
+      ];
+    });
+    await page.getByRole("button", { name: "记录册", exact: true }).click();
+    await expect(page.locator("[data-photo-ids='photo-a']")).toBeVisible();
+    await expect(page.locator("[data-photo-ids='photo-b photo-c']")).toBeVisible();
+  });
+
+  test("三页时今天一次翻到最新，背面是这一页的日期", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await seed(page, (config, self) => {
+      config.activity = [
+        {
+          id: "earliest",
+          at: "2026-11-30T02:00:00.000Z",
+          memberId: self,
+          type: "item.create",
+          title: "最早一页",
+          refs: ["item-earliest"],
+        },
+        {
+          id: "middle",
+          at: "2026-12-01T02:00:00.000Z",
+          memberId: self,
+          type: "item.create",
+          title: "中间一页",
+          refs: ["item-middle"],
+        },
+        {
+          id: "latest",
+          at: "2026-12-02T02:00:00.000Z",
+          memberId: self,
+          type: "item.create",
+          title: "最新一页",
+          refs: ["item-latest"],
+        },
+      ];
+    });
+    await page.getByRole("button", { name: "记录册", exact: true }).click();
+    await page.getByRole("button", { name: "翻到12月1日" }).click();
+    await page.getByRole("button", { name: "翻到11月30日" }).click();
+    await expect(page.getByRole("heading", { name: "11月30日" })).toBeVisible();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.getByRole("button", { name: "今天" }).click();
+    const leaf = page.locator("[data-ledger-leaf]");
+    await expect(leaf).toHaveAttribute("data-flip", "on");
+    await expect(leaf).toContainText("最新一页");
+    await expect(page.locator(".ledger-under")).toContainText("最早一页");
+    await expect(page.locator(".ledger-under")).not.toContainText("中间一页");
+    const back = page.locator(".ledger-face-back");
+    await expect(back.locator(".back-mark")).toHaveText("12月2日");
+    await expect(back.locator(".back-rule")).toBeVisible();
+    await expect(back.locator(".ledger-card")).toHaveCount(0);
+  });
+
+  test("手指拖着翻时，藏起来的那一页不再接着收手势", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seed(page, (config, self) => {
+      config.activity = [
+        {
+          id: "old-day",
+          at: "2026-12-01T02:00:00.000Z",
+          memberId: self,
+          type: "item.create",
+          title: "昨天的课",
+          refs: ["item-old"],
+        },
+        {
+          id: "new-day",
+          at: "2026-12-02T02:00:00.000Z",
+          memberId: self,
+          type: "item.create",
+          title: "今天的课",
+          refs: ["item-new"],
+        },
+      ];
+    });
+    await page.getByRole("button", { name: "记录册", exact: true }).click();
+    await page.evaluate(() => {
+      const proto = HTMLElement.prototype;
+      const original = proto.setPointerCapture;
+      let captures = 0;
+      proto.setPointerCapture = function (this: HTMLElement, pointerId: number) {
+        captures += 1;
+        return original.call(this, pointerId);
+      };
+      (window as unknown as { __captures: number }).__captures = 0;
+      const mark = () => {
+        (window as unknown as { __captures: number }).__captures = captures;
+      };
+      document.addEventListener("pointermove", mark);
+    });
+    await page.evaluate(() => {
+      document.querySelector(".ledger-phone .ledger-page-body")?.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, clientY: 640, pointerId: 7 }),
+      );
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientY: 520, pointerId: 7 }));
+    });
+    await expect(page.locator(".ledger-rest-quiet")).toHaveCount(1);
+    const mid = await page.locator("[data-ledger-leaf]").evaluate((el) => (el as HTMLElement).style.transform);
+    expect(mid).toMatch(/rotateX\(/);
+    expect(mid).not.toMatch(/rotateX\(\s*-/);
+    const stayed = await page.evaluate((previous) => {
+      document.querySelector(".ledger-phone .ledger-page-body")?.dispatchEvent(
+        new PointerEvent("pointermove", { bubbles: false, clientY: 280, pointerId: 7 }),
+      );
+      return (document.querySelector("[data-ledger-leaf]") as HTMLElement | null)?.style.transform === previous;
+    }, mid);
+    expect(stayed).toBe(true);
+    await page.evaluate(() => {
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientY: 280, pointerId: 7 }));
+    });
+    const later = await page.locator("[data-ledger-leaf]").evaluate((el) => (el as HTMLElement).style.transform);
+    expect(later).not.toBe(mid);
+    expect(await page.evaluate(() => (window as unknown as { __captures: number }).__captures)).toBe(0);
+    await page.evaluate(() => {
+      document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientY: 280, pointerId: 7 }));
+    });
   });
 });
