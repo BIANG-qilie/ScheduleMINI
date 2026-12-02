@@ -315,6 +315,8 @@ export function ActivityLedger({
   const [angle, setAngle] = useState(0);
   const angleRef = useRef(0);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const phoneRef = useRef<HTMLDivElement>(null);
+  const [phoneTurn, setPhoneTurn] = useState(false);
   const drag = useRef<{
     y: number;
     dir: "earlier" | "newer" | "undecided" | "scroll";
@@ -386,6 +388,21 @@ export function ActivityLedger({
     if ((event.target as HTMLElement).closest("button")) return;
     const pointer = event.pointerId;
     drag.current = { y: event.clientY, dir: "undecided", pointer, from: gesture.current.safeIndex };
+    const release = () => {
+      const phone = phoneRef.current;
+      const id = drag.current?.pointer;
+      if (phone && id != null) {
+        try {
+          if (typeof phone.hasPointerCapture !== "function" || phone.hasPointerCapture(id)) {
+            phone.releasePointerCapture(id);
+          }
+        } catch {
+          /* 没捕获到时有的实现会抛 */
+        }
+      }
+      phone?.classList.remove("ledger-phone-turn");
+      setPhoneTurn(false);
+    };
     const move = (ev: PointerEvent) => {
       const state = drag.current;
       if (!state || ev.pointerId !== state.pointer || state.dir === "scroll" || gesture.current.busy) return;
@@ -401,10 +418,23 @@ export function ActivityLedger({
         else if (dy < 0 && atBottom && here.earlier) state.dir = "earlier";
         else {
           state.dir = "scroll";
+          detach();
+          drag.current = null;
           return;
         }
         state.from = here.safeIndex;
+        const phone = phoneRef.current;
+        if (phone) {
+          try {
+            phone.setPointerCapture(state.pointer);
+          } catch {
+            /* 合成事件或 WebView 拒绝时，document 上的监听仍在 */
+          }
+          phone.classList.add("ledger-phone-turn");
+          setPhoneTurn(true);
+        }
       }
+      if (ev.cancelable) ev.preventDefault();
       const distance = state.dir === "earlier" ? -dy : dy;
       const progress = state.dir === "earlier" ? distance / 280 : 1 - distance / 280;
       const next = upwardFlipAngle(state.dir === "earlier" ? distance / 280 : progress);
@@ -414,8 +444,8 @@ export function ActivityLedger({
     };
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== pointer) return;
-      detach();
       const state = drag.current;
+      detach();
       drag.current = null;
       if (!state || state.dir === "undecided" || state.dir === "scroll") return;
       const dir = state.dir;
@@ -439,13 +469,14 @@ export function ActivityLedger({
       frame.current = requestAnimationFrame(tick);
     };
     const detach = () => {
+      release();
       document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerup", up);
       document.removeEventListener("pointercancel", up);
       detachDrag.current = null;
     };
     detachDrag.current = detach;
-    document.addEventListener("pointermove", move);
+    document.addEventListener("pointermove", move, { passive: false });
     document.addEventListener("pointerup", up);
     document.addEventListener("pointercancel", up);
   };
@@ -524,7 +555,12 @@ export function ActivityLedger({
   );
 
   return (
-    <div className="ledger-phone" data-ledger="phone" data-reduced={reduced ? "true" : "false"}>
+    <div
+      ref={phoneRef}
+      className={cn("ledger-phone", phoneTurn && "ledger-phone-turn")}
+      data-ledger="phone"
+      data-reduced={reduced ? "true" : "false"}
+    >
       <Binding todayTab={newerExists ? { onFlip: () => go(pages.length - 1) } : null} />
       <div className={cn("ledger-rest", turn && "ledger-rest-quiet")}>
         <Sheet

@@ -46,6 +46,14 @@ describe("ledger book", () => {
     expect(css).not.toMatch(/\.ledger-stage\s*\{[^}]*opacity\s*:/);
     expect(css).not.toMatch(/\.ledger-leaf\s*\{[^}]*opacity\s*:/);
     expect(css).not.toMatch(/\.ledger-face\s*\{[^}]*transition\s*:/);
+    expect(css).toContain("margin: 22px 0 0;");
+    expect(css).toContain("font-size: 1.15rem;");
+    expect(css).toContain("letter-spacing: 0.12em;");
+    expect(css).toContain("top: 56px;");
+    expect(css).toContain("box-shadow: 0 -18px 32px -10px rgba(40, 24, 12, 0.4);");
+    expect(css).not.toContain("margin: 22% 0 0");
+    expect(css).not.toContain("inset 0 -36px");
+    expect(css).toContain(".phone-shell:has(.phone-main-ledger) {\n  overflow: hidden;");
   });
 
   it("按上海日历日分页，页内从早到晚，不拿旧 updatedAt 编日子", () => {

@@ -130,7 +130,7 @@ test.describe("记录册", () => {
     await expect(back.locator(".ledger-card")).toHaveCount(0);
   });
 
-  test("手指拖着翻时，藏起来的那一页不再接着收手势", async ({ page }) => {
+  test("方向定下来后，捕获在装订页上而不是藏起来的正文", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await seed(page, (config, self) => {
       config.activity = [
@@ -156,16 +156,16 @@ test.describe("记录册", () => {
     await page.evaluate(() => {
       const proto = HTMLElement.prototype;
       const original = proto.setPointerCapture;
-      let captures = 0;
+      const targets: string[] = [];
       proto.setPointerCapture = function (this: HTMLElement, pointerId: number) {
-        captures += 1;
-        return original.call(this, pointerId);
+        targets.push(this.className);
+        (window as unknown as { __captureTargets: string[] }).__captureTargets = targets;
+        try {
+          return original.call(this, pointerId);
+        } catch {
+          /* 合成指针不一定能被浏览器收下 */
+        }
       };
-      (window as unknown as { __captures: number }).__captures = 0;
-      const mark = () => {
-        (window as unknown as { __captures: number }).__captures = captures;
-      };
-      document.addEventListener("pointermove", mark);
     });
     await page.evaluate(() => {
       document.querySelector(".ledger-phone .ledger-page-body")?.dispatchEvent(
@@ -189,7 +189,13 @@ test.describe("记录册", () => {
     });
     const later = await page.locator("[data-ledger-leaf]").evaluate((el) => (el as HTMLElement).style.transform);
     expect(later).not.toBe(mid);
-    expect(await page.evaluate(() => (window as unknown as { __captures: number }).__captures)).toBe(0);
+    const targets = await page.evaluate(
+      () => (window as unknown as { __captureTargets?: string[] }).__captureTargets ?? [],
+    );
+    expect(targets.some((name) => name.includes("ledger-phone"))).toBe(true);
+    expect(targets.some((name) => name.includes("ledger-rest") || name.includes("ledger-page-body"))).toBe(
+      false,
+    );
     await page.evaluate(() => {
       document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientY: 280, pointerId: 7 }));
     });

@@ -236,12 +236,15 @@ describe("ActivityLedger", () => {
     expect(back?.querySelector(".ledger-card")).toBeNull();
   });
 
-  it("拖着翻时不把捕获留在藏起来的那一页", () => {
+  it("方向定下来后捕获在看得见的装订页上", () => {
     const proto = HTMLElement.prototype as HTMLElement & {
       setPointerCapture: (pointerId: number) => void;
     };
-    if (typeof proto.setPointerCapture !== "function") proto.setPointerCapture = () => {};
-    const capture = vi.spyOn(proto, "setPointerCapture");
+    const original = proto.setPointerCapture;
+    const captured: HTMLElement[] = [];
+    proto.setPointerCapture = function (this: HTMLElement) {
+      captured.push(this);
+    };
     const events = commitActivity(
       [],
       itemChangeDrafts(null, item("live", "还在"), "member-self"),
@@ -266,8 +269,14 @@ describe("ActivityLedger", () => {
     Object.defineProperty(body!, "clientHeight", { value: 480, configurable: true });
     Object.defineProperty(body!, "scrollHeight", { value: 480, configurable: true });
     fireEvent.pointerDown(body!, { clientY: 500, pointerId: 4 });
+    fireEvent.pointerMove(document, { clientY: 494, pointerId: 4 });
+    expect(captured).toHaveLength(0);
     fireEvent.pointerMove(document, { clientY: 400, pointerId: 4 });
     expect(document.querySelector(".ledger-rest-quiet")).toBeTruthy();
+    expect(captured).toHaveLength(1);
+    expect(captured[0]?.classList.contains("ledger-phone")).toBe(true);
+    expect(captured[0]?.classList.contains("ledger-rest")).toBe(false);
+    expect(captured[0]?.classList.contains("ledger-page-body")).toBe(false);
     const leaf = document.querySelector<HTMLElement>("[data-ledger-leaf]");
     const mid = leaf?.style.transform ?? "";
     expect(mid).toMatch(/rotateX\(/);
@@ -276,8 +285,7 @@ describe("ActivityLedger", () => {
     expect(leaf?.style.transform).toBe(mid);
     fireEvent.pointerMove(document, { clientY: 220, pointerId: 4 });
     expect(leaf?.style.transform).not.toBe(mid);
-    expect(capture).not.toHaveBeenCalled();
     fireEvent.pointerUp(document, { clientY: 220, pointerId: 4 });
-    capture.mockRestore();
+    proto.setPointerCapture = original;
   });
 });
