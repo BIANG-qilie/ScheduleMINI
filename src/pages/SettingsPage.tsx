@@ -983,6 +983,7 @@ export function SettingsPage() {
           "flex min-h-0 flex-1 flex-col gap-3 px-4 py-4 sm:px-6",
           narrow &&
             "phone-main px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-2",
+          narrow && ledgerVisible && "phone-main-ledger",
         )}
       >
           {narrow && activitySyncWarning ? (

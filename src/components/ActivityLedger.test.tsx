@@ -4,11 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActivityLedger } from "@/components/ActivityLedger";
 import { ACTIVITY_EMPTY, commitActivity, itemChangeDrafts } from "@/lib/activity";
-import type { ScheduleItem } from "@/lib/config";
+import type { ActivityEvent, ScheduleItem } from "@/lib/config";
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
+
+const now = new Date("2026-12-02T03:00:00.000Z");
 
 function item(id: string, title: string): ScheduleItem {
   return {
@@ -27,26 +30,38 @@ function item(id: string, title: string): ScheduleItem {
   };
 }
 
+function renderLedger(
+  events: ActivityEvent[],
+  options: { layout?: "phone" | "desk"; reducedMotion?: boolean; items?: ScheduleItem[] } = {},
+) {
+  const onOpen = vi.fn();
+  render(
+    <ActivityLedger
+      events={events}
+      selfMemberId="member-self"
+      items={options.items ?? []}
+      anniversaries={[]}
+      dayMemories={[]}
+      onOpen={onOpen}
+      now={now}
+      layout={options.layout ?? "desk"}
+      reducedMotion={options.reducedMotion}
+    />,
+  );
+  return onOpen;
+}
+
 describe("ActivityLedger", () => {
-  it("升级后先是空的", () => {
-    render(
-      <ActivityLedger
-        events={[]}
-        selfMemberId="member-self"
-        items={[]}
-        anniversaries={[]}
-        dayMemories={[]}
-        onOpen={() => undefined}
-      />,
-    );
-    expect(screen.getByRole("heading", { name: "记录册" })).toBeTruthy();
-    expect(screen.getByText(/这一天/)).toBeTruthy();
+  it("升级后先是空的，落在今天这一页", () => {
+    renderLedger([]);
+    expect(screen.getByRole("heading", { name: "12月2日" })).toBeTruthy();
     expect(screen.getByText(ACTIVITY_EMPTY)).toBeTruthy();
+    expect(screen.getByText("今天")).toBeTruthy();
+    expect(screen.queryByText("更早")).toBeNull();
   });
 
-  it("还在的日程能打开，删掉的只留说明", async () => {
+  it("电脑摊开最近两天，删掉的不能点", async () => {
     const user = userEvent.setup();
-    const onOpen = vi.fn();
     const live = commitActivity(
       [],
       itemChangeDrafts(null, item("live", "还在"), "member-self"),
@@ -59,19 +74,94 @@ describe("ActivityLedger", () => {
       "2026-12-02T02:00:00.000Z",
       () => "gone-event",
     );
-    render(
-      <ActivityLedger
-        events={gone}
-        selfMemberId="member-self"
-        items={[item("live", "还在")]}
-        anniversaries={[]}
-        dayMemories={[]}
-        onOpen={onOpen}
-      />,
+    const earlier = commitActivity(
+      gone,
+      itemChangeDrafts(null, item("old", "昨天的课"), "member-self"),
+      "2026-12-01T10:00:00.000Z",
+      () => "old-event",
     );
-    expect(screen.getByText("对方删了我的「没了」")).toBeTruthy();
-    expect(screen.getByText("对方删了我的「没了」").closest("button")).toBeNull();
-    await user.click(screen.getByRole("button", { name: /我写下了「还在」/ }));
+    const older = commitActivity(
+      earlier,
+      itemChangeDrafts(null, item("older", "更早的课"), "member-self"),
+      "2026-11-30T02:00:00.000Z",
+      () => "older-event",
+    );
+    const onOpen = renderLedger(older, {
+      items: [item("live", "还在"), item("old", "昨天的课"), item("older", "更早的课")],
+    });
+    const right = document.querySelector(".ledger-page-recto");
+    expect(right?.textContent).toContain("还在");
+    expect(right?.textContent).toContain("删了我的「没了」");
+    expect(right?.textContent?.indexOf("还在")).toBeLessThan(right?.textContent?.indexOf("没了") ?? 0);
+    expect(screen.getByText("删了我的「没了」").closest("button")).toBeNull();
+    expect(screen.queryByText("已经不在了")).toBeNull();
+    expect(document.querySelector(".ledger-page-verso")?.textContent).toContain("昨天的课");
+    await user.click(screen.getByRole("button", { name: /还在/ }));
     expect(onOpen).toHaveBeenCalledWith({ kind: "item", id: "live" });
+    await user.click(screen.getByRole("button", { name: "更早" }));
+    expect(document.querySelector(".ledger-page-recto")?.textContent).toContain("昨天的课");
+    expect(document.querySelector(".ledger-page-recto")?.textContent).not.toContain("还在");
+  });
+
+  it("手机先打开最近一天，减少动效时直接换成前一天", async () => {
+    const user = userEvent.setup();
+    const events = commitActivity(
+      [],
+      itemChangeDrafts(null, item("live", "还在"), "member-self"),
+      "2026-12-02T01:00:00.000Z",
+      () => "live-event",
+    ).concat(
+      commitActivity(
+        [],
+        itemChangeDrafts(null, item("old", "昨天的课"), "member-self"),
+        "2026-12-01T10:00:00.000Z",
+        () => "old-event",
+      ),
+    );
+    renderLedger(events, {
+      layout: "phone",
+      reducedMotion: true,
+      items: [item("live", "还在"), item("old", "昨天的课")],
+    });
+    expect(screen.getByRole("heading", { name: "12月2日" })).toBeTruthy();
+    expect(screen.queryByText("昨天的课")).toBeNull();
+    expect(document.querySelector("[data-ledger-leaf]")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "翻到12月1日" }));
+    expect(screen.getByRole("heading", { name: "12月1日" })).toBeTruthy();
+    expect(screen.getByText("昨天的课")).toBeTruthy();
+    expect(screen.queryByText("还在")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "今天" }));
+    expect(screen.getByRole("heading", { name: "12月2日" })).toBeTruthy();
+  });
+
+  it("向上翻用正的 rotateX", async () => {
+    const user = userEvent.setup();
+    const events = commitActivity(
+      [],
+      itemChangeDrafts(null, item("live", "还在"), "member-self"),
+      "2026-12-02T01:00:00.000Z",
+      () => "live-event",
+    ).concat(
+      commitActivity(
+        [],
+        itemChangeDrafts(null, item("old", "昨天的课"), "member-self"),
+        "2026-12-01T10:00:00.000Z",
+        () => "old-event",
+      ),
+    );
+    renderLedger(events, {
+      layout: "phone",
+      reducedMotion: false,
+      items: [item("live", "还在"), item("old", "昨天的课")],
+    });
+    await user.click(screen.getByRole("button", { name: "翻到12月1日" }));
+    const leaf = document.querySelector<HTMLElement>("[data-ledger-leaf]");
+    expect(leaf?.dataset.flip).toBe("off");
+    expect(leaf?.className).toContain("ledger-leaf-off");
+    expect(leaf?.style.transformOrigin).toBe("50% 0");
+    expect(leaf?.style.transform ?? "").not.toContain("-");
+    const back = document.querySelector<HTMLElement>(".ledger-face-back");
+    expect(back?.style.transform).toBe("rotateX(180deg)");
+    expect(back?.className).toContain("ledger-face-off");
   });
 });

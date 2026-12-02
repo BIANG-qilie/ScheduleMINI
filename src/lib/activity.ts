@@ -648,15 +648,11 @@ export function activityTarget(
   }
 }
 
-export function presentActivity(
+/** 按时间折成连续修改，仍是从早到晚。展示层再决定翻不翻序。 */
+export function foldedActivityEvents(
   events: ActivityEvent[] | undefined,
   selfMemberId: string,
-  ctx: {
-    items: readonly Pick<ScheduleItem, "id">[];
-    anniversaries: readonly Pick<Anniversary, "id">[];
-    dayMemories: readonly Pick<DayMemory, "date">[];
-  },
-): ActivityRow[] {
+): ActivityEvent[] {
   const sorted = [...(events ?? [])].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
   const folded: ActivityEvent[] = [];
   for (const event of sorted) {
@@ -669,7 +665,19 @@ export function presentActivity(
     }
     folded.push(event);
   }
-  return folded
+  return folded;
+}
+
+export function presentActivity(
+  events: ActivityEvent[] | undefined,
+  selfMemberId: string,
+  ctx: {
+    items: readonly Pick<ScheduleItem, "id">[];
+    anniversaries: readonly Pick<Anniversary, "id">[];
+    dayMemories: readonly Pick<DayMemory, "date">[];
+  },
+): ActivityRow[] {
+  return foldedActivityEvents(events, selfMemberId)
     .map((event) => ({
       id: event.id,
       at: event.at,
