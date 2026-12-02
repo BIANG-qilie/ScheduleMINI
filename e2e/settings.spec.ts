@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openList } from "./open-list";
 
 test.describe("小日程设置页", () => {
   test.use({ timezoneId: "UTC" });
@@ -6,6 +7,7 @@ test.describe("小日程设置页", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "小日程" })).toBeVisible();
     await expect(page.getByRole("button", { name: "周视图" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "记录册", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "新建日程" })).toBeVisible();
   });
 
@@ -48,7 +50,7 @@ test.describe("小日程设置页", () => {
     await expect(dialog.getByText("10月21日 15:00–15:30")).toBeVisible();
     await dialog.getByRole("button", { name: "保存" }).click();
     await expect(page.getByText("已添加日程")).toBeVisible();
-    await page.getByRole("button", { name: "列表" }).click();
+    await openList(page);
     const row = page.locator("li").filter({ hasText: "手机通话" });
     await expect(row.getByText("15:00–15:30")).toBeVisible();
     await expect(row.getByText("仅一次", { exact: true })).toBeVisible();
@@ -69,7 +71,7 @@ test.describe("小日程设置页", () => {
     await dialog.locator("#end").fill("20:30");
     await dialog.getByRole("button", { name: "保存" }).click();
     await expect(page.getByText("已添加日程")).toBeVisible();
-    await page.getByRole("button", { name: "列表" }).click();
+    await openList(page);
     const row = page.locator("li").filter({ hasText: "晚间微信" });
     await expect(row.getByText("微信通话")).toBeVisible();
     await expect(row.getByText("通话", { exact: true })).toBeVisible();
@@ -90,7 +92,7 @@ test.describe("小日程设置页", () => {
     await dialog.locator("#end").fill("23:00");
     await dialog.getByRole("button", { name: "保存" }).click();
     await expect(page.getByText("已添加日程")).toBeVisible();
-    await page.getByRole("button", { name: "列表" }).click();
+    await openList(page);
     const row = page.locator("li").filter({ hasText: "一起开黑" });
     await expect(row.getByText("PC", { exact: true })).toBeVisible();
     await expect(row.getByText("娱乐", { exact: true })).toBeVisible();
@@ -111,7 +113,7 @@ test.describe("小日程设置页", () => {
     await dialog.locator("#end").fill("10:00");
     await dialog.getByRole("button", { name: "保存" }).click();
     await expect(page.getByText("已添加日程")).toBeVisible();
-    await page.getByRole("button", { name: "列表" }).click();
+    await openList(page);
     const row = page.locator("li").filter({ hasText: "数学 · 高一 1 班" });
     await expect(row).toBeVisible();
     await expect(row.getByText("上课", { exact: true })).toBeVisible();
@@ -131,7 +133,7 @@ test.describe("小日程设置页", () => {
     await dialog.getByLabel(/读本/).fill("绘本");
     await dialog.getByRole("button", { name: "保存" }).click();
     await expect(page.getByText("已添加日程")).toBeVisible();
-    await page.getByRole("button", { name: "列表" }).click();
+    await openList(page);
     await expect(
       page.locator("li").filter({ hasText: "绘本 · 二年级" }),
     ).toBeVisible();
@@ -152,7 +154,7 @@ test.describe("小日程设置页", () => {
     await dialog.locator("#end").fill("11:00");
     await dialog.getByRole("button", { name: "保存" }).click();
     await expect(page.getByText("已添加日程")).toBeVisible();
-    await page.getByRole("button", { name: "列表" }).click();
+    await openList(page);
     const row = page.locator("li").filter({ hasText: "美术" });
     await expect(row.getByText("换课", { exact: true })).toBeVisible();
   });
@@ -175,7 +177,7 @@ test.describe("小日程设置页", () => {
     await page.locator("#end").fill("06:00");
     await page.getByRole("button", { name: "保存" }).click();
     await expect(page.getByText("已添加日程")).toBeVisible();
-    await page.getByRole("button", { name: "列表" }).click();
+    await openList(page);
     await expect(page.getByText("值夜跨日")).toBeVisible();
   });
 });

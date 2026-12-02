@@ -500,4 +500,170 @@ describe("schedulemini", () => {
     });
     expect(formatDateKey(new Date(2026, 11, 1))).toBe("2026-12-01");
   });
+
+  it("edits, deletes with a tombstone, and restores a skipped week", async () => {
+    seed([
+      {
+        id: "meet",
+        title: "下午会议",
+        start: "14:00",
+        end: "15:00",
+        date: "2026-12-01",
+        weekdays: [],
+        enabled: true,
+        recurrence: "once",
+        tag: "life",
+        owner: "self",
+        ownerId: "member-self",
+        updatedAt: "2026-11-01T00:00:00.000Z",
+      },
+      {
+        id: "stand",
+        title: "站会",
+        start: "09:30",
+        end: "10:00",
+        weekdays: [2],
+        enabled: true,
+        recurrence: "weekly",
+        tag: "life",
+        owner: "self",
+        ownerId: "member-self",
+        skippedDates: ["2026-12-01"],
+        updatedAt: "2026-11-01T00:00:00.000Z",
+      },
+    ]);
+    const edited = await run(["edit", "meet", "--title", "看病", "--owner", "partner", "--json"]);
+    expect(edited.code).toBe(EXIT_OK);
+    expect(JSON.parse(edited.stdout).item.title).toBe("看病");
+    const disk = JSON.parse(readFileSync(file, "utf8"));
+    expect(disk.activity.some((event: { type: string; memberId: string }) => event.type === "item.update" && event.memberId === "member-self")).toBe(true);
+    expect(JSON.stringify(disk.activity)).not.toContain(SECRET);
+
+    const removed = await run(["delete", "meet", "--json"]);
+    expect(removed.code).toBe(EXIT_OK);
+    const afterDelete = JSON.parse(readFileSync(file, "utf8"));
+    expect(afterDelete.items.map((item: { id: string }) => item.id)).toEqual(["stand"]);
+    expect(afterDelete.deletedItems.meet).toBeTruthy();
+    expect(afterDelete.activity.some((event: { type: string }) => event.type === "item.delete")).toBe(true);
+
+    const restored = await run(["unskip", "stand", "--date", "2026-12-01", "--json"]);
+    expect(restored.code).toBe(EXIT_OK);
+    expect(JSON.parse(readFileSync(file, "utf8")).items[0].skippedDates).toEqual([]);
+    const listed = JSON.parse((await run(["activity", "--json"])).stdout);
+    expect(listed.events.some((event: { text: string }) => event.text.includes("我改了对方的「看病」"))).toBe(true);
+    expect(listed.events.some((event: { text: string }) => event.text.includes("我删了"))).toBe(true);
+    expect(JSON.stringify(listed)).not.toContain(SECRET);
+
+    const missing = await run(["edit", "nope", "--title", "无", "--json"]);
+    expect(missing.code).toBe(EXIT_NOT_FOUND);
+    const dry = await run(["delete", "stand", "--dry-run", "--json"]);
+    expect(dry.code).toBe(EXIT_OK);
+    expect(JSON.parse(readFileSync(file, "utf8")).items).toHaveLength(1);
+  });
+
+  it("writes a day note and photo metadata without pixels", async () => {
+    seed();
+    const note = await run([
+      "day",
+      "note",
+      "--date",
+      "2026-03-02",
+      "--text",
+      "汕大附一 就医",
+      "--json",
+    ]);
+    expect(note.code).toBe(EXIT_OK);
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const photo = path.join(dir, "tiny.png");
+    writeFileSync(photo, png);
+    const added = await run([
+      "day",
+      "add-photo",
+      "--date",
+      "2026-03-02",
+      "--file",
+      photo,
+      "--json",
+    ]);
+    expect(added.code).toBe(EXIT_OK);
+    const body = JSON.parse(added.stdout);
+    expect(body.photoCount).toBe(1);
+    expect(body.photos[0].id).toBeTruthy();
+    expect(body.photos[0].bytes).toBe(png.byteLength);
+    expect(added.stdout).not.toContain(png.toString("base64"));
+    const shown = JSON.parse((await run(["day", "show", "--date", "2026-03-02", "--json"])).stdout);
+    expect(shown.note).toBe("汕大附一 就医");
+    expect(shown.photos[0]).not.toHaveProperty("data");
+    const ledger = JSON.parse((await run(["activity", "--json"])).stdout);
+    expect(ledger.events.some((event: { text: string }) => event.text.includes("汕大附一 就医"))).toBe(true);
+
+    const huge = path.join(dir, "huge.bin");
+    writeFileSync(huge, Buffer.alloc(400 * 1024, 7));
+    const before = readFileSync(file);
+    const rejected = await run(["day", "add-photo", "--date", "2026-03-02", "--file", huge, "--json"]);
+    expect(rejected.code).toBe(EXIT_INVALID);
+    expect(readFileSync(file)).toEqual(before);
+
+    const cleared = await run(["day", "delete", "--date", "2026-03-02", "--json"]);
+    expect(cleared.code).toBe(EXIT_OK);
+    const gone = JSON.parse((await run(["day", "show", "--date", "2026-03-02", "--json"])).stdout);
+    expect(gone.photoCount).toBe(0);
+    expect(gone.note).toBe("");
+  });
+
+  it("lists and edits anniversaries and countdowns without creating a sample config", async () => {
+    const missing = await run(["anniversary", "list", "--json"]);
+    expect(missing.code).toBe(EXIT_UNINITIALIZED);
+    expect(() => readFileSync(file)).toThrow();
+
+    seed([
+      {
+        id: "trip",
+        title: "出门",
+        start: "08:00",
+        end: "09:00",
+        date: "2026-12-20",
+        weekdays: [],
+        enabled: true,
+        recurrence: "once",
+        tag: "life",
+        owner: "self",
+        ownerId: "member-self",
+        updatedAt: "2026-11-01T00:00:00.000Z",
+      },
+    ]);
+    const added = await run([
+      "anniversary",
+      "add",
+      "--name",
+      "在一起",
+      "--date",
+      "2020-05-20",
+      "--yearly",
+      "--json",
+    ]);
+    expect(added.code).toBe(EXIT_OK);
+    const id = JSON.parse(added.stdout).id as string;
+    const listed = JSON.parse((await run(["anniversary", "list", "--json"])).stdout);
+    expect(listed.anniversaries[0].name).toBe("在一起");
+    const edited = await run(["anniversary", "edit", id, "--name", "我们", "--json"]);
+    expect(edited.code).toBe(EXIT_OK);
+
+    const set = await run(["countdown", "set", "trip", "--json"]);
+    expect(set.code).toBe(EXIT_OK);
+    const countdowns = JSON.parse((await run(["countdown", "list", "--json"])).stdout);
+    expect(countdowns.items.map((item: { id: string }) => item.id)).toEqual(["trip"]);
+    const cleared = await run(["countdown", "clear", "trip", "--json"]);
+    expect(cleared.code).toBe(EXIT_OK);
+    expect(JSON.parse(readFileSync(file, "utf8")).items[0].countdown).toBeUndefined();
+
+    const ledger = JSON.parse((await run(["activity", "--json"])).stdout);
+    expect(ledger.events.map((event: { type: string }) => event.type)).toEqual(
+      expect.arrayContaining(["anniversary.create", "countdown.set", "countdown.clear"]),
+    );
+    expect(ledger.events.every((event: { by: string }) => event.by === "self")).toBe(true);
+  });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Flag, Heart, Hexagon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Flag, Heart, Hexagon, List } from "lucide-react";
 import { readAnniversary, type Anniversary } from "@/lib/anniversary";
 import {
   formatImportWhen,
@@ -19,6 +19,7 @@ import { cn, createId } from "@/lib/utils";
 
 export type ToolsRoute =
   | { name: "hub" }
+  | { name: "list" }
   | { name: "anniversaries" }
   | { name: "anniversary-edit"; id?: string }
   | { name: "anniversary"; id: string }
@@ -194,8 +195,11 @@ export function ToolsPages({
     [anniversaries, todayKey],
   );
 
+  if (route.name === "list") return null;
+
   if (route.name === "hub") {
     const rows = [
+      { label: "列表", icon: List, route: { name: "list" } as const },
       { label: "纪念日", icon: Heart, route: { name: "anniversaries" } as const },
       { label: "倒数日", icon: Flag, route: { name: "countdowns" } as const },
     ];

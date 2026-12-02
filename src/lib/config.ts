@@ -469,6 +469,53 @@ export const DayMemorySchema = z
   });
 export type DayMemory = z.infer<typeof DayMemorySchema>;
 
+/** 记录册事件。只追加元数据，不带照片字节。旧配置没有这个数组。 */
+export const ActivityTypes = [
+  "item.create",
+  "item.update",
+  "item.delete",
+  "item.skip",
+  "item.unskip",
+  "memory.note",
+  "memory.photos.add",
+  "memory.photo.remove",
+  "memory.delete",
+  "anniversary.create",
+  "anniversary.update",
+  "anniversary.delete",
+  "countdown.set",
+  "countdown.clear",
+  "coexistence.start",
+  "coexistence.end",
+  "profile.update",
+] as const;
+export const ActivityTypeSchema = z.enum(ActivityTypes);
+export const ActivityEventSchema = z.object({
+  id: z.string().min(1).max(80),
+  at: z.string().min(1),
+  memberId: z.string().min(1).max(80),
+  type: ActivityTypeSchema,
+  refs: z.array(z.string().min(1).max(80)).max(80).optional(),
+  date: DateSchema.optional(),
+  title: z.string().max(200).optional(),
+  summary: z.string().max(200).optional(),
+  count: z.number().int().min(1).max(99).optional(),
+  owner: z.enum(["self", "partner", "shared"]).optional(),
+});
+export type ActivityType = z.infer<typeof ActivityTypeSchema>;
+export type ActivityEvent = z.infer<typeof ActivityEventSchema>;
+
+function keepActivityEvents(value: unknown) {
+  if (value == null) return [];
+  if (!Array.isArray(value)) return value;
+  const kept: ActivityEvent[] = [];
+  for (const entry of value) {
+    const parsed = ActivityEventSchema.safeParse(entry);
+    if (parsed.success) kept.push(parsed.data);
+  }
+  return kept;
+}
+
 export const ScheduleItemSchema = z
   .object({
     id: z.string().min(1),
@@ -697,6 +744,11 @@ export const AppConfigSchema = z
     /** 按日期的共有短记。照片字节不在这份 JSON 里。 */
     dayMemories: z.array(DayMemorySchema).default([]),
     deletedDayMemories: z.record(z.string(), z.string()).default({}),
+    /**
+     * 记录册。从本版开始只追加真实操作，不用旧条目的 updatedAt 回填。
+     * 缺省是空数组。坏掉的单条丢掉，不把整份日程打回样例。
+     */
+    activity: z.preprocess(keepActivityEvents, z.array(ActivityEventSchema)).default([]),
     /** 共处模式：当前会话 + 本地日志 */
     coexistence: z
       .object({
@@ -1191,6 +1243,7 @@ export function defaultConfig(): AppConfig {
     deletedAnniversaries: {},
     dayMemories: [],
     deletedDayMemories: {},
+    activity: [],
     coexistence: { current: null, updatedAt: "", log: [] },
     items: [
       {

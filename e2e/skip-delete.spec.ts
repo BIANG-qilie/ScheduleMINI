@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openList } from "./open-list";
 
 async function addWeekly(page: Page, title: string) {
   const narrow = (page.viewportSize()?.width ?? 1280) < 760;
@@ -61,7 +62,7 @@ test.describe("单次取消后删除整段", () => {
     await page.getByRole("button", { name: /周会甲/ }).first().click({ button: "right" });
     await page.getByRole("button", { name: "删除", exact: true }).click();
     await expect(page.getByRole("button", { name: /周会甲/ })).toHaveCount(0);
-    await page.getByRole("button", { name: "列表" }).click();
+    await openList(page);
     await expect(page.locator("li").filter({ hasText: "周会甲" })).toHaveCount(0);
     const saved = await storedItem(page, "周会甲");
     expect(saved.item).toBeNull();
@@ -115,7 +116,7 @@ test.describe("手机：单次取消后删除整段", () => {
     await expect(series.first()).toBeVisible();
     await series.first().click({ button: "right" });
     await page.getByRole("button", { name: "删除", exact: true }).click();
-    await page.getByRole("button", { name: "列表", exact: true }).click();
+    await openList(page);
     await expect(page.locator("li").filter({ hasText: "周会丙" })).toHaveCount(0);
     const saved = await storedItem(page, "周会丙");
     expect(saved.item).toBeNull();

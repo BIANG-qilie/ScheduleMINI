@@ -88,11 +88,25 @@ export const HELP = `schedulemini — 小日程
   schedulemini next --owner all --json
   schedulemini show <id> --json
   schedulemini skip <id> --date YYYY-MM-DD --json
+  schedulemini edit <id> --title "新标题" --json
+  schedulemini delete <id> --json
+  schedulemini unskip <id> --date YYYY-MM-DD --json
+  schedulemini day show --date YYYY-MM-DD --json
+  schedulemini day note --date YYYY-MM-DD --text "短记" --json
+  schedulemini day add-photo --date YYYY-MM-DD --file ./a.jpg --json
+  schedulemini day remove-photo --date YYYY-MM-DD --photo <id> --json
+  schedulemini day delete --date YYYY-MM-DD --json
+  schedulemini anniversary list --json
+  schedulemini anniversary add --name "在一起" --date YYYY-MM-DD --json
+  schedulemini countdown list --json
+  schedulemini countdown set <id> --json
+  schedulemini activity --json
   schedulemini add ... --dry-run --json
 
 日期 YYYY-MM-DD，时间 HH:mm。--weekly 用 0–6（0 是周日）。
 没写 --owner 时记成自己。没写 --tag 时记成生活。
---json 给程序读。--dry-run 只打印将写入的条目。
+--json 给程序读。--dry-run 只打印将写入的内容。
+照片只报张数和标识，不输出像素。记录册只列出这次更新之后的改动。
 
 退出码：0 成功，2 用法，3 校验，4 找不到，5 读写或锁，6 还没打开过应用。
 `;

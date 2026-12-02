@@ -68,6 +68,19 @@ import {
   waitForRoomChange,
 } from "@/lib/sync/relay";
 import { createId, isTauriRuntime } from "@/lib/utils";
+import {
+  ACTIVITY_SYNC_MISSING,
+  anniversaryChangeDraft,
+  batchDraft,
+  coexistenceEndDraft,
+  coexistenceStartDraft,
+  commitActivity,
+  deleteDrafts,
+  itemChangeDrafts,
+  memoryChangeDrafts,
+  profileChangeDraft,
+  type ActivityDraft,
+} from "@/lib/activity";
 import { dayPhotoPort } from "@/lib/day-memory-store";
 
 type ConfigState = {
@@ -82,6 +95,8 @@ type ConfigState = {
   syncStatus: string | null;
   /** 短记可能已同步，但这句话说明照片没有。 */
   dayMemorySyncError: string | null;
+  /** 日程同步成功，但对方切片没有带上记录册。 */
+  activitySyncWarning: string | null;
   init: () => Promise<void>;
   setConfig: (config: AppConfig, persist?: boolean) => Promise<void>;
   upsertItem: (
@@ -91,6 +106,7 @@ type ConfigState = {
       callChannel?: CallChannel;
       gamePlatform?: GamePlatform;
     },
+    opts?: { record?: boolean },
   ) => Promise<void>;
   deleteItem: (id: string) => Promise<void>;
   deleteItems: (ids: string[]) => Promise<void>;
@@ -195,8 +211,14 @@ async function leaveRedirect(fromCode: string, toCode: string) {
     anniversaries: config.anniversaries,
     deletedAnniversaries: config.deletedAnniversaries,
     coexistence: syncedCoexistence(config),
+    activity: config.activity,
     baseUrl: config.syncRelayUrl,
   });
+}
+
+function rememberedActivity(config: AppConfig, drafts: ActivityDraft[], at: string) {
+  if (drafts.length === 0) return config.activity;
+  return commitActivity(config.activity, drafts, at);
 }
 
 function enqueueConfigWrite<T>(task: () => Promise<T>): Promise<T> {
@@ -213,7 +235,7 @@ async function runSyncOnce(): Promise<boolean> {
   const set = useConfigStore.setState;
   const code = config.couple.inviteCode;
   if (!code) {
-    set({ syncStatus: null });
+    set({ syncStatus: null, activitySyncWarning: null });
     return true;
   }
   set({ syncStatus: "同步中…" });
@@ -227,6 +249,7 @@ async function runSyncOnce(): Promise<boolean> {
     deletedAnniversaries: config.deletedAnniversaries,
     dayMemories: config.dayMemories,
     deletedDayMemories: config.deletedDayMemories,
+    activity: config.activity,
     photos: dayPhotoPort(),
     coexistence: config.coexistence.updatedAt
       ? {
@@ -244,6 +267,7 @@ async function runSyncOnce(): Promise<boolean> {
         deletedAnniversaries: c.deletedAnniversaries,
         dayMemories: c.dayMemories,
         deletedDayMemories: c.deletedDayMemories,
+        activity: c.activity,
         couple: c.couple,
         coexistence: c.coexistence.updatedAt
           ? {
@@ -306,6 +330,7 @@ async function runSyncOnce(): Promise<boolean> {
         deletedAnniversaries: reconciled.deletedAnniversaries,
         dayMemories: reconciled.dayMemories,
         deletedDayMemories: reconciled.deletedDayMemories,
+        activity: reconciled.activity,
       });
     });
   }
@@ -324,6 +349,7 @@ async function runSyncOnce(): Promise<boolean> {
       : result.selfSliceMerged
         ? "已同步 · 多端"
         : "已同步 · 等待对方加入",
+    activitySyncWarning: result.activityMissing ? ACTIVITY_SYNC_MISSING : null,
   });
   return true;
 }
@@ -368,6 +394,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   diskSettled: false,
   syncStatus: null,
   dayMemorySyncError: null,
+  activitySyncWarning: null,
 
   init: () => {
     if (initFlight) return initFlight;
@@ -467,7 +494,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     await broadcastConfig(written);
   },
 
-  upsertItem: async (item) => {
+  upsertItem: async (item, opts) => {
     let shouldSync = false;
     await enqueueConfigWrite(async () => {
       const { config, setConfig } = get();
@@ -573,7 +600,15 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       const items = exists
         ? config.items.map((it) => (it.id === nextItem.id ? nextItem : it))
         : [...config.items, nextItem];
-      await setConfig({ ...config, items });
+      const drafts =
+        opts?.record === false
+          ? []
+          : itemChangeDrafts(previous ?? null, nextItem, couple.memberId);
+      await setConfig({
+        ...config,
+        items,
+        activity: rememberedActivity(config, drafts, nextItem.updatedAt ?? new Date().toISOString()),
+      });
       shouldSync = Boolean(config.couple.inviteCode);
     });
     if (shouldSync) void get().syncNow();
@@ -592,10 +627,16 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       const deletedAt = new Date().toISOString();
       const deletedItems = { ...config.deletedItems };
       for (const id of ids) deletedItems[id] = deletedAt;
+      const doomed = config.items.filter((it) => drop.has(it.id));
       await setConfig({
         ...config,
         items: config.items.filter((it) => !drop.has(it.id)),
         deletedItems,
+        activity: rememberedActivity(
+          config,
+          deleteDrafts(doomed, config.couple.memberId),
+          deletedAt,
+        ),
       });
       shouldSync = Boolean(config.couple.inviteCode);
     });
@@ -624,13 +665,24 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         yearly: item.yearly,
         updatedAt: new Date().toISOString(),
       };
-      const exists = config.anniversaries.some((it) => it.id === next.id);
+      const previous = config.anniversaries.find((it) => it.id === next.id) ?? null;
+      const exists = Boolean(previous);
       const anniversaries = exists
         ? config.anniversaries.map((it) => (it.id === next.id ? next : it))
         : [...config.anniversaries, next];
       const deletedAnniversaries = { ...config.deletedAnniversaries };
       delete deletedAnniversaries[next.id];
-      await setConfig({ ...config, anniversaries, deletedAnniversaries });
+      const draft = anniversaryChangeDraft(previous, next, config.couple.memberId);
+      await setConfig({
+        ...config,
+        anniversaries,
+        deletedAnniversaries,
+        activity: rememberedActivity(
+          config,
+          draft ? [draft] : [],
+          next.updatedAt ?? new Date().toISOString(),
+        ),
+      });
       shouldSync = Boolean(config.couple.inviteCode);
     });
     if (shouldSync) void get().syncNow();
@@ -640,14 +692,18 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     let shouldSync = false;
     await enqueueConfigWrite(async () => {
       const { config, setConfig } = get();
-      if (!config.anniversaries.some((it) => it.id === id)) return;
+      const previous = config.anniversaries.find((it) => it.id === id);
+      if (!previous) return;
+      const at = new Date().toISOString();
+      const draft = anniversaryChangeDraft(previous, null, config.couple.memberId);
       await setConfig({
         ...config,
         anniversaries: config.anniversaries.filter((it) => it.id !== id),
         deletedAnniversaries: {
           ...config.deletedAnniversaries,
-          [id]: new Date().toISOString(),
+          [id]: at,
         },
+        activity: rememberedActivity(config, draft ? [draft] : [], at),
       });
       shouldSync = Boolean(config.couple.inviteCode);
     });
@@ -718,7 +774,37 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       }
       return next;
     });
-    await setConfig({ ...config, items });
+    const changed = config.items.filter((it) => {
+      if (!idSet.has(it.id)) return false;
+      if (patch.tag && (it.tag ?? "work") !== patch.tag) return true;
+      if (patch.owner && (it.owner ?? "self") !== patch.owner) return true;
+      if (!patch.tag && !patch.owner) {
+        if (patch.callChannel && it.callChannel !== patch.callChannel) return true;
+        if (patch.gamePlatform && it.gamePlatform !== patch.gamePlatform) return true;
+      }
+      return false;
+    });
+    const nextChanged = changed
+      .map((it) => items.find((item) => item.id === it.id))
+      .filter((item): item is ScheduleItem => Boolean(item));
+    const drafts: ActivityDraft[] = [];
+    if (nextChanged.length > 0 && (patch.tag || patch.owner)) {
+      const kind = patch.tag && patch.owner ? "both" : patch.tag ? "tag" : "owner";
+      const draft = batchDraft(nextChanged, kind, config.couple.memberId);
+      if (draft) drafts.push(draft);
+    } else {
+      drafts.push(
+        ...changed.flatMap((it) => {
+          const after = items.find((item) => item.id === it.id);
+          return after ? itemChangeDrafts(it, after, config.couple.memberId) : [];
+        }),
+      );
+    }
+    await setConfig({
+      ...config,
+      items,
+      activity: rememberedActivity(config, drafts, now),
+    });
     if (config.couple.inviteCode) void syncNow();
   },
 
@@ -806,11 +892,17 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   setCoupleIdentity: async (patch) => {
     const { config, setConfig, syncNow } = get();
     const couple = { ...config.couple, ...patch };
+    const at = new Date().toISOString();
     if (patch.addressForThem !== undefined) {
       couple.addressForThem = normalizeAddress(patch.addressForThem);
-      couple.addressForThemAt = new Date().toISOString();
+      couple.addressForThemAt = at;
     }
-    await setConfig({ ...config, couple });
+    const draft = profileChangeDraft(config.couple, couple, couple.memberId);
+    await setConfig({
+      ...config,
+      couple,
+      activity: rememberedActivity(config, draft ? [draft] : [], at),
+    });
     if (get().config.couple.inviteCode) void syncNow();
   },
 
@@ -842,6 +934,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         items: config.items,
         deletedItems: config.deletedItems,
         coexistence: syncedCoexistence(config),
+        activity: config.activity,
         baseUrl: config.syncRelayUrl,
       });
     }
@@ -877,6 +970,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         items: config.items,
         deletedItems: config.deletedItems,
         coexistence: syncedCoexistence(config),
+        activity: config.activity,
         baseUrl: config.syncRelayUrl,
       });
     }
@@ -922,6 +1016,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     const fromId = config.couple.memberId;
     const toId = parsed.personId;
     const items = rekeyAuthoredItems(config.items, fromId, toId);
+    const activity = config.activity.map((event) =>
+      event.memberId === fromId ? { ...event, memberId: toId } : event,
+    );
     await setConfig({
       ...config,
       couple: {
@@ -932,6 +1029,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         pairedAt: config.couple.pairedAt,
       },
       items,
+      activity,
     });
     await syncNow();
   },
@@ -975,7 +1073,16 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         if (!live.has(memory.date)) deletedDayMemories[memory.date] = now;
       }
       for (const memory of dayMemories) delete deletedDayMemories[memory.date];
-      await setConfig({ ...config, dayMemories, deletedDayMemories });
+      await setConfig({
+        ...config,
+        dayMemories,
+        deletedDayMemories,
+        activity: rememberedActivity(
+          config,
+          memoryChangeDrafts(config.dayMemories, dayMemories, config.couple.memberId),
+          now,
+        ),
+      });
     });
     if (get().config.couple.inviteCode) void get().syncNow();
   },
@@ -1013,6 +1120,11 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
           pauses: [],
         },
       },
+      activity: rememberedActivity(
+        config,
+        [coexistenceStartDraft(config.couple.memberId)],
+        startedAt,
+      ),
     });
     if (get().config.couple.inviteCode) void syncNow();
   },
@@ -1071,6 +1183,8 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       endedAt,
       pauses,
     };
+    const sharedId = opts?.createSharedItem ? createId() : undefined;
+    const fields = sharedId ? buildCoexistenceSharedItemFields(finished) : null;
     await setConfig({
       ...config,
       coexistence: {
@@ -1078,18 +1192,29 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         updatedAt: endedAt,
         log: [finished, ...config.coexistence.log].slice(0, 40),
       },
+      activity: rememberedActivity(
+        config,
+        [
+          coexistenceEndDraft(
+            config.couple.memberId,
+            sharedId && fields ? { id: sharedId, title: fields.title } : null,
+          ),
+        ],
+        endedAt,
+      ),
     });
     if (get().config.couple.inviteCode) void syncNow();
 
-    if (!opts?.createSharedItem) return {};
+    if (!sharedId || !fields) return {};
 
-    const fields = buildCoexistenceSharedItemFields(finished);
-    const id = createId();
-    await upsertItem({
-      id,
-      ...fields,
-    });
-    return { createdItemId: id };
+    await upsertItem(
+      {
+        id: sharedId,
+        ...fields,
+      },
+      { record: false },
+    );
+    return { createdItemId: sharedId };
   },
 
   exportConfig: async () => {

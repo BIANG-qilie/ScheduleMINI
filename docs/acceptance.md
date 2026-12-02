@@ -39,7 +39,7 @@ E2E 使用端口 **45331**（非开发 45231），默认不 `reuseExistingServer
 5. 拖拽悬浮窗大小/位置，重启后仍在
 6. 共处：开 → 暂停 → 继续 → 结束确认 → 列表出现「共处」共同条目（壁钟块 + 净时长备注）
 7. 批量：列表勾选或周视图 Shift+点击 → 改标签 / 改归属 / 删除
-8. `schedulemini --version` 后，`add` / `list` / `now` / `next` / `show` / `skip` 读写本机 `config.json`；没有配置文件时退出码 6，不新建样例
+8. `schedulemini --version` 后，`add` / `edit` / `delete` / `list` / `now` / `next` / `show` / `skip` / `unskip`，以及 `day` / `anniversary` / `countdown` / `activity` 读写本机 `config.json`；没有配置文件时退出码 6，不新建样例。照片命令不输出像素。
 
 ## Windows 原生回归（本机勾选）
 

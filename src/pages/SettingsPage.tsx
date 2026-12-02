@@ -1,11 +1,12 @@
 import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from "react";
 import {
+  BookOpen,
   CalendarRange,
+  ChevronLeft,
   Download,
   Eye,
   EyeOff,
   LayoutGrid,
-  List,
   Pencil,
   Plus,
   Settings,
@@ -107,6 +108,14 @@ import {
 } from "@/store/config-store";
 import { useNarrow } from "@/lib/use-narrow";
 import { ToolsPages, type ToolsRoute } from "@/components/ToolsPages";
+import { ActivityLedger } from "@/components/ActivityLedger";
+import {
+  activityReadCursor,
+  markActivityRead,
+  newestActivityAt,
+  unreadActivityCount,
+  type ActivityTarget,
+} from "@/lib/activity";
 import {
   isCountdownItem,
   scheduleDeleteMessage,
@@ -218,7 +227,6 @@ export function SettingsPage() {
     setShowHolidays,
     setWidgetVisible: setWidgetVisibleFlag,
     setWidgetMode,
-    setSettingsViewMode,
     setAutostart,
     setRemindersEnabled,
     setReminderMinutesBefore,
@@ -237,6 +245,7 @@ export function SettingsPage() {
     syncNow,
     syncStatus,
     dayMemorySyncError,
+    activitySyncWarning,
     exportConfig,
     importConfig,
     setConfig,
@@ -270,11 +279,50 @@ export function SettingsPage() {
     "couple",
   );
   const narrow = useNarrow();
-  const [phoneTab, setPhoneTab] = useState<"now" | "week" | "list" | "tools">("now");
+  const [phoneTab, setPhoneTab] = useState<"now" | "week" | "ledger" | "tools">("now");
+  const [desktopPane, setDesktopPane] = useState<"week" | "ledger">("week");
+  const [activitySeen, setActivitySeen] = useState(0);
   const [toolsRoute, setToolsRoute] = useState<ToolsRoute>({ name: "hub" });
   const [memoryDate, setMemoryDate] = useState<string | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsVisible = narrow ? phoneTab === "tools" : toolsOpen;
+  const listVisible = toolsVisible && toolsRoute.name === "list";
+  const ledgerVisible =
+    !toolsVisible && (narrow ? phoneTab === "ledger" : desktopPane === "ledger");
+  const weekVisible =
+    !toolsVisible && (narrow ? phoneTab === "week" : desktopPane === "week");
+  const unread = useMemo(() => {
+    if (ledgerVisible) return 0;
+    return unreadActivityCount(
+      config.activity,
+      config.couple.memberId,
+      activityReadCursor(),
+    );
+  }, [ledgerVisible, config.activity, config.couple.memberId, activitySeen]);
+  useEffect(() => {
+    if (!ledgerVisible) return;
+    markActivityRead(newestActivityAt(config.activity));
+    setActivitySeen((count) => count + 1);
+  }, [ledgerVisible, config.activity]);
+  const openActivityTarget = (target: ActivityTarget) => {
+    if (target.kind === "item") {
+      const found = config.items.find((item) => item.id === target.id);
+      if (found) openEdit(found);
+      return;
+    }
+    if (target.kind === "day") {
+      setMemoryDate(target.date);
+      return;
+    }
+    if (target.kind === "anniversary") {
+      setToolsRoute({ name: "anniversary", id: target.id });
+      if (narrow) setPhoneTab("tools");
+      else setToolsOpen(true);
+      return;
+    }
+    const found = config.items.find((item) => item.id === target.id);
+    if (found) openCountdown(found);
+  };
   const openCountdown = (item: ScheduleItem) => {
     setToolsRoute({ name: "countdown", id: item.id });
     if (narrow) setPhoneTab("tools");
@@ -760,7 +808,9 @@ export function SettingsPage() {
               ? config.soloMode
                 ? "一个人"
                 : `${config.couple.selfName} · ${partnerFacingName(config.couple)}`
-              : `共 ${sortedItems.length} 条`}
+              : phoneTab === "ledger"
+                ? "最近的改动"
+                : `共 ${sortedItems.length} 条`}
           </p>
           )}
         </header>
@@ -810,13 +860,13 @@ export function SettingsPage() {
               type="button"
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs tracking-wide",
-                config.settingsViewMode === "week"
+                desktopPane === "week" && !toolsOpen
                   ? "bg-[var(--color-ink)] text-[var(--color-surface)]"
                   : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]",
               )}
               onClick={() => {
                 setToolsOpen(false);
-                void setSettingsViewMode("week");
+                setDesktopPane("week");
               }}
             >
               <CalendarRange className="h-3.5 w-3.5" />
@@ -824,24 +874,35 @@ export function SettingsPage() {
             </button>
             <button
               type="button"
+              aria-label="记录册"
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs tracking-wide",
-                config.settingsViewMode === "list"
+                desktopPane === "ledger" && !toolsOpen
                   ? "bg-[var(--color-ink)] text-[var(--color-surface)]"
                   : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]",
               )}
               onClick={() => {
                 setToolsOpen(false);
-                void setSettingsViewMode("list");
+                setDesktopPane("ledger");
               }}
             >
-              <List className="h-3.5 w-3.5" />
-              列表
+              <BookOpen className="h-3.5 w-3.5" />
+              记录册
+              {unread > 0 ? (
+                <span aria-hidden className="tabular">
+                  {unread}
+                </span>
+              ) : null}
             </button>
           </div>
           {dayMemorySyncError ? (
             <p role="status" className="max-w-72 text-left text-xs leading-snug text-red-700">
               {dayMemorySyncError}
+            </p>
+          ) : null}
+          {activitySyncWarning ? (
+            <p role="status" className="max-w-72 text-left text-xs leading-snug text-red-700">
+              {activitySyncWarning}
             </p>
           ) : null}
           {syncStatus?.startsWith("同步失败") ? (
@@ -924,6 +985,11 @@ export function SettingsPage() {
             "phone-main px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-2",
         )}
       >
+          {narrow && activitySyncWarning ? (
+            <p role="status" className="px-1 text-xs leading-snug text-red-700">
+              {activitySyncWarning}
+            </p>
+          ) : null}
           {narrow && phoneTab === "now" ? (
             <PhoneGlance
               couple={config.couple}
@@ -932,7 +998,7 @@ export function SettingsPage() {
             />
           ) : null}
 
-          {selectedIds.size > 0 && !toolsVisible && !(narrow && phoneTab === "now") ? (
+          {selectedIds.size > 0 && (listVisible || weekVisible) ? (
             <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-1.5 text-sm shadow-[0_8px_24px_-18px_rgba(28,22,18,0.45)]">
               <span className="tabular px-1 text-xs tracking-wide text-[var(--color-ink-muted)]">
                 已选 {selectedIds.size}
@@ -1004,7 +1070,7 @@ export function SettingsPage() {
             </div>
           ) : null}
 
-          {toolsVisible ? (
+          {toolsVisible && !listVisible ? (
             <ToolsPages
               route={toolsRoute}
               onRoute={setToolsRoute}
@@ -1020,7 +1086,16 @@ export function SettingsPage() {
                 setPrefsOpen(true);
               }}
             />
-          ) : (narrow ? phoneTab === "week" : config.settingsViewMode === "week") ? (
+          ) : ledgerVisible ? (
+            <ActivityLedger
+              events={config.activity}
+              selfMemberId={config.couple.memberId}
+              items={config.items}
+              anniversaries={config.anniversaries}
+              dayMemories={config.dayMemories}
+              onOpen={openActivityTarget}
+            />
+          ) : weekVisible ? (
             <>
             {narrow && dayMemorySyncError ? (
               <p role="status" className="px-1 pb-2 text-xs leading-snug text-red-700">
@@ -1068,8 +1143,16 @@ export function SettingsPage() {
               onOpenDay={(dateKey) => setMemoryDate(dateKey)}
             />
             </>
-          ) : narrow && phoneTab === "now" ? null : sortedItems.length === 0 ? (
+          ) : !listVisible ? null : sortedItems.length === 0 ? (
             <div className={cn("flex flex-1 flex-col items-center justify-center rounded-3xl border border-dashed border-[var(--color-line)] px-6 py-16 text-center", narrow && "phone-list-empty")}>
+              <button
+                type="button"
+                className="mb-6 inline-flex items-center gap-1 self-start font-display text-2xl text-[var(--color-ink)]"
+                onClick={() => setToolsRoute({ name: "hub" })}
+              >
+                <ChevronLeft className="h-6 w-6" />
+                列表
+              </button>
               <p className="font-display text-2xl text-[var(--color-ink)]">
                 还没有安排
               </p>
@@ -1082,6 +1165,14 @@ export function SettingsPage() {
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col gap-3">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 self-start font-display text-[1.7rem] leading-none text-[var(--color-ink)]"
+                onClick={() => setToolsRoute({ name: "hub" })}
+              >
+                <ChevronLeft className="h-6 w-6" />
+                列表
+              </button>
               <div
                 className={cn(
                   "flex shrink-0 flex-wrap items-end gap-2 border-b border-[var(--color-line)] pb-3",
@@ -1338,12 +1429,18 @@ export function SettingsPage() {
             </button>
             <button
               type="button"
-              aria-current={phoneTab === "list" ? "page" : undefined}
-              className={cn("phone-tab", phoneTab === "list" && "phone-tab-on")}
-              onClick={() => setPhoneTab("list")}
+              aria-label="记录册"
+              aria-current={phoneTab === "ledger" ? "page" : undefined}
+              className={cn("phone-tab", phoneTab === "ledger" && "phone-tab-on")}
+              onClick={() => setPhoneTab("ledger")}
             >
-              <List aria-hidden />
-              列表
+              <BookOpen aria-hidden />
+              记录册
+              {unread > 0 ? (
+                <span aria-hidden className="phone-tab-count">
+                  {unread}
+                </span>
+              ) : null}
             </button>
             <button
               type="button"

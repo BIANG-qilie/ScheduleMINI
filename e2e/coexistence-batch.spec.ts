@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openList } from "./open-list";
 
 test.describe("共处模式", () => {
   test("开→暂停→继续→结束写入共同日程", async ({ page }) => {
@@ -13,7 +14,7 @@ test.describe("共处模式", () => {
     await page.getByRole("button", { name: "结束" }).click();
     await page.getByRole("button", { name: "记入并结束" }).click();
     await expect(page.getByRole("button", { name: "开启共处" })).toBeVisible();
-    await page.getByRole("button", { name: "列表" }).click();
+    await openList(page);
     await expect(page.getByText(/共处/).first()).toBeVisible();
     await expect(page.getByText("共同").first()).toBeVisible();
   });
@@ -51,7 +52,7 @@ test.describe("批量操作", () => {
     await page.getByRole("button", { name: "保存" }).click();
     await expect(page.getByText("已添加日程")).toBeVisible();
 
-    await page.getByRole("button", { name: "列表" }).click();
+    await openList(page);
     await page
       .locator("li")
       .filter({ hasText: "批量甲" })

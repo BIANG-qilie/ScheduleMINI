@@ -422,8 +422,81 @@ describe("two clients against a local relay", () => {
     expect(put.ok).toBe(true);
     const result = await wake;
     expect(result.ok && result.changed).toBe(true);
-    await sync(b);
+    const synced = await sync(b);
     expect(titles(b)).toEqual(["旧端事项"]);
+    expect(synced.activityMissing).toBe(true);
+  });
+
+  it("记录册事件在加密切片里，对方读到并翻转归属", async () => {
+    const code = generateInviteCode(6);
+    const a = client({ inviteCode: code, selfName: "甲" });
+    add(a, "a1", "汕大附一 就医");
+    const event = {
+      id: "evt-hospital",
+      at: stamp(),
+      memberId: a.couple.memberId,
+      type: "item.create" as const,
+      refs: ["a1"],
+      title: "汕大附一 就医",
+      owner: "self" as const,
+    };
+    const pushed = await syncRoomOnce({
+      inviteCode: code,
+      couple: a.couple,
+      items: a.items,
+      deletedItems: a.deletedItems,
+      coexistence: a.coexistence,
+      activity: [event],
+      baseUrl: BASE,
+      latest: () => ({
+        items: a.items,
+        deletedItems: a.deletedItems,
+        couple: a.couple,
+        coexistence: a.coexistence,
+        activity: [event],
+      }),
+    });
+    expect(pushed.error).toBeUndefined();
+    expect(pushed.activity.some((entry) => entry.id === "evt-hospital")).toBe(true);
+
+    const room = await fetchRoom(code, BASE);
+    expect(room.ok).toBe(true);
+    if (!room.ok) return;
+    const slot = room.data.members.find((member) => member.memberId === a.couple.memberId);
+    const plain = await decryptPayload<{ activity?: { id: string; owner?: string }[] }>(
+      code,
+      slot?.payload ?? "",
+    );
+    expect(plain.activity?.some((entry) => entry.id === "evt-hospital" && entry.owner === "self")).toBe(
+      true,
+    );
+
+    const b = client({ inviteCode: code, selfName: "乙" });
+    const pulled = await syncRoomOnce({
+      inviteCode: code,
+      couple: b.couple,
+      items: b.items,
+      deletedItems: b.deletedItems,
+      coexistence: b.coexistence,
+      activity: [],
+      baseUrl: BASE,
+      latest: () => ({
+        items: b.items,
+        deletedItems: b.deletedItems,
+        couple: b.couple,
+        coexistence: b.coexistence,
+        activity: [],
+      }),
+    });
+    expect(pulled.error).toBeUndefined();
+    expect(pulled.activityMissing).toBe(false);
+    expect(pulled.activity.find((entry) => entry.id === "evt-hospital")?.owner).toBe("partner");
+    expect(pulled.activity.find((entry) => entry.id === "evt-hospital")?.memberId).toBe(
+      a.couple.memberId,
+    );
+    expect(pulled.items.some((item) => item.title === "汕大附一 就医" && item.owner === "partner")).toBe(
+      true,
+    );
   });
 
   it("B 的第二台在绑定前就已经在同步，A 加入后也显示已配对", async () => {

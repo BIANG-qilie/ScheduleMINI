@@ -1,10 +1,12 @@
 import type {
+  ActivityEvent,
   Anniversary,
   CoupleIdentity,
   DayMemory,
   ItemOwner,
   ScheduleItem,
 } from "@/lib/config";
+import { mergeActivity, packActivity, readSliceActivity } from "@/lib/activity";
 import { normalizeAddress } from "@/lib/config";
 import {
   applyDayMemoryTombstones,
@@ -60,6 +62,11 @@ export type PersonSlice = {
   /** 缺省表示这台旧端还不同步「这一天」。照片 data 只在切片里，不进配置。 */
   dayMemories?: SyncedDayMemory[];
   deletedDayMemories?: Tombstones;
+  /**
+   * 记录册。只追加元数据，不带照片字节。
+   * 缺省表示旧端还没有这个字段，合并时保留本地，并让调用方提示这次没带上。
+   */
+  activity?: ActivityEvent[];
   /**
    * 本身份的绑定快照。同一人的其他设备靠它知道已经和谁配对；
    * 邀请码变了则跟着去新房间。不占第二个身份席位。
@@ -241,6 +248,7 @@ export function reconcileSyncResult(
     deletedAnniversaries?: Tombstones;
     dayMemories?: DayMemory[];
     deletedDayMemories?: Tombstones;
+    activity?: ActivityEvent[];
   },
   synced: {
     items: ScheduleItem[];
@@ -249,6 +257,7 @@ export function reconcileSyncResult(
     deletedAnniversaries?: Tombstones;
     dayMemories?: DayMemory[];
     deletedDayMemories?: Tombstones;
+    activity?: ActivityEvent[];
   },
 ) {
   const deletedItems = mergeTombstones(synced.deletedItems, latest.deletedItems);
@@ -279,6 +288,7 @@ export function reconcileSyncResult(
     deletedAnniversaries,
     dayMemories,
     deletedDayMemories,
+    activity: mergeActivity(latest.activity, synced.activity),
   };
 }
 
@@ -424,6 +434,7 @@ export async function buildEncryptedSelfSlice(
   deletedAnniversaries?: Tombstones | null,
   dayMemories?: SyncedDayMemory[] | null,
   deletedDayMemories?: Tombstones | null,
+  activity?: ActivityEvent[] | null,
 ) {
   // 联合维护：推送完整日程（相对本机归属）
   const all = items.map((it) => ({
@@ -453,6 +464,7 @@ export async function buildEncryptedSelfSlice(
           deletedDayMemories: deletedDayMemories ?? {},
         }
       : {}),
+    ...(activity ? { activity: packActivity(activity) } : {}),
   };
   const payload = await encryptPayload(inviteCode, slice);
   return {
@@ -479,6 +491,7 @@ export async function pullAndMergePartner(args: {
   dayMemories?: DayMemory[];
   deletedDayMemories?: Tombstones;
   coexistence?: SyncedCoexistence | null;
+  activity?: ActivityEvent[];
   baseUrl?: string | null;
 }): Promise<{
   items: ScheduleItem[];
@@ -489,6 +502,9 @@ export async function pullAndMergePartner(args: {
   deletedDayMemories: Tombstones;
   memoryBlobs: IncomingPhotoBlob[];
   memoryErrors: string[];
+  activity: ActivityEvent[];
+  /** 对方的切片没有记录册字段。内容仍合并，调用方要明说。 */
+  activityMissing: boolean;
   couple: CoupleIdentity;
   coexistence: SyncedCoexistence | null;
   partnerOnline: boolean;
@@ -515,6 +531,8 @@ export async function pullAndMergePartner(args: {
       ...untouchedMemories(),
       couple: args.couple,
       coexistence: args.coexistence ?? null,
+      activity: packActivity(args.activity ?? []),
+      activityMissing: false,
       partnerOnline: false,
       selfSliceMerged: false,
       error: room.error,
@@ -546,6 +564,8 @@ export async function pullAndMergePartner(args: {
     args.couple.addressForMeAt,
   );
   let coexistence = args.coexistence ?? null;
+  let activity = [...(args.activity ?? [])];
+  let activityMissing = false;
   let selfBinding: CoupleBinding | null = null;
   let nextCouple: CoupleIdentity = {
     ...args.couple,
@@ -578,6 +598,13 @@ export async function pullAndMergePartner(args: {
       ...nextMemories.blobs,
     ];
     memoryErrors = [...memoryErrors, ...nextMemories.errors];
+    const read = readSliceActivity(
+      slice,
+      mine,
+      Object.prototype.hasOwnProperty.call(slice, "activity"),
+    );
+    if (read.missing) activityMissing = true;
+    activity = mergeActivity(activity, read.events);
   };
 
   const memoryState = () => ({
@@ -627,6 +654,8 @@ export async function pullAndMergePartner(args: {
       ...memoryState(),
       couple: withAddress(stampBinding(args.couple, nextCouple)),
       coexistence,
+      activity,
+      activityMissing,
       partnerOnline: Boolean(nextCouple.partnerMemberId),
       selfSliceMerged,
       followInviteCode,
@@ -650,6 +679,8 @@ export async function pullAndMergePartner(args: {
       ...memoryState(),
       couple: withAddress(stampBinding(args.couple, alone)),
       coexistence,
+      activity,
+      activityMissing,
       partnerOnline: false,
       selfSliceMerged,
     };
@@ -669,6 +700,8 @@ export async function pullAndMergePartner(args: {
       ...memoryState(),
       couple: withAddress(nextCouple),
       coexistence,
+      activity,
+      activityMissing,
       partnerOnline: false,
       selfSliceMerged,
       error: "解密对方日程失败，请确认邀请码一致",
@@ -708,6 +741,8 @@ export async function pullAndMergePartner(args: {
     anniversaries,
     deletedAnniversaries,
     ...memoryState(),
+    activity,
+    activityMissing,
     partnerOnline: true,
     selfSliceMerged,
   };
@@ -723,6 +758,7 @@ export async function pushSelfSlice(args: {
   dayMemories?: SyncedDayMemory[] | null;
   deletedDayMemories?: Tombstones | null;
   coexistence?: SyncedCoexistence | null;
+  activity?: ActivityEvent[] | null;
   baseUrl?: string | null;
 }) {
   const code = normalizeInviteCode(args.inviteCode);
@@ -736,6 +772,7 @@ export async function pushSelfSlice(args: {
     args.deletedAnniversaries,
     args.dayMemories,
     args.deletedDayMemories,
+    args.activity,
   );
   return pushMemberSlice({
     inviteCode: code,
@@ -758,6 +795,8 @@ export type SyncOnceResult = {
   deletedDayMemories: Tombstones;
   /** 照片没能按上限传出去或没能落盘。日程同步仍可能成功。 */
   memoryErrors: string[];
+  activity: ActivityEvent[];
+  activityMissing: boolean;
   couple: CoupleIdentity;
   coexistence: SyncedCoexistence | null;
   partnerOnline: boolean;
@@ -774,6 +813,7 @@ export type SyncLatest = {
   deletedAnniversaries?: Tombstones;
   dayMemories?: DayMemory[];
   deletedDayMemories?: Tombstones;
+  activity?: ActivityEvent[];
   couple?: CoupleIdentity;
   coexistence?: SyncedCoexistence | null;
 };
@@ -787,6 +827,7 @@ export type SyncRoomArgs = {
   deletedAnniversaries?: Tombstones;
   dayMemories?: DayMemory[];
   deletedDayMemories?: Tombstones;
+  activity?: ActivityEvent[];
   photos?: DayPhotoPort;
   coexistence?: SyncedCoexistence | null;
   baseUrl?: string | null;
@@ -825,6 +866,7 @@ async function syncRoomOnceAt(
         deletedAnniversaries: pulled.deletedAnniversaries,
         dayMemories: pulled.dayMemories,
         deletedDayMemories: pulled.deletedDayMemories,
+        activity: pulled.activity,
         coexistence: pulled.coexistence,
       },
       depth + 1,
@@ -924,6 +966,7 @@ async function syncRoomOnceAt(
     pulled.coexistence,
     now.coexistence,
   );
+  const activity = mergeActivity(pulled.activity, now.activity ?? args.activity ?? []);
   const couple: CoupleIdentity = {
     ...pulled.couple,
     selfName: now.couple?.selfName || pulled.couple.selfName,
@@ -948,6 +991,7 @@ async function syncRoomOnceAt(
         ? null
         : deletedDayMemories,
     coexistence,
+    activity,
     baseUrl: args.baseUrl,
   });
   const error = !pushed.ok
@@ -966,6 +1010,7 @@ async function syncRoomOnceAt(
     memoryErrors,
     couple,
     coexistence,
+    activity,
     error,
     roomRev: pushed.ok ? pushed.data.rev : undefined,
   };
@@ -989,6 +1034,7 @@ async function syncRoomOnceAt(
         deletedAnniversaries,
         dayMemories,
         deletedDayMemories,
+        activity,
         coexistence,
       },
       depth + 1,
@@ -1007,6 +1053,7 @@ async function syncRoomOnceAt(
         deletedAnniversaries,
         dayMemories,
         deletedDayMemories,
+        activity,
         coexistence,
       },
       depth + 1,
@@ -1025,6 +1072,7 @@ export async function publishRoomRedirect(args: {
   anniversaries?: Anniversary[] | null;
   deletedAnniversaries?: Tombstones | null;
   coexistence?: SyncedCoexistence | null;
+  activity?: ActivityEvent[] | null;
   baseUrl?: string | null;
 }) {
   const fromCode = normalizeInviteCode(args.fromCode);
@@ -1042,6 +1090,9 @@ export async function publishRoomRedirect(args: {
     args.coexistence ?? null,
     args.anniversaries,
     args.deletedAnniversaries,
+    null,
+    null,
+    args.activity,
   );
   return pushMemberSlice({
     inviteCode: fromCode,

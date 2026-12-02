@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseAppConfig, type ScheduleItem } from "@/lib/config";
+import { commitActivity, itemChangeDrafts } from "@/lib/activity";
 import { mergeDiskAndOutgoing } from "@/lib/config-merge";
 
 function item(partial: Partial<ScheduleItem> & Pick<ScheduleItem, "id" | "title">): ScheduleItem {
@@ -86,5 +87,21 @@ describe("mergeDiskAndOutgoing", () => {
     );
     expect(removed.dayMemories).toEqual([]);
     expect(removed.deletedDayMemories["2026-12-01"]).toBe("2026-12-02T00:00:00.000Z");
+  });
+
+  it("keeps a ledger line the saving window has not seen", () => {
+    const cli = commitActivity(
+      [],
+      itemChangeDrafts(null, item({ id: "from-cli", title: "命令行" }), "member-self"),
+      "2026-12-02T01:00:00.000Z",
+      () => "cli-event",
+    );
+    const edited = item({ id: "from-ui", title: "界面", updatedAt: "2026-12-02T02:00:00.000Z" });
+    const merged = mergeDiskAndOutgoing(
+      config([item({ id: "from-cli", title: "命令行" })], { activity: cli }),
+      config([edited]),
+    );
+    expect(merged.items.map((entry) => entry.id)).toEqual(["from-ui", "from-cli"]);
+    expect(merged.activity.map((event) => event.id)).toEqual(["cli-event"]);
   });
 });

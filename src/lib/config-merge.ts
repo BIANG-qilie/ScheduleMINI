@@ -7,6 +7,7 @@ import {
   applyDayMemoryTombstones,
   mergeDayMemoriesLww,
 } from "@/lib/day-memory";
+import { mergeActivity } from "@/lib/activity";
 import {
   applyAnniversaryTombstones,
   applyTombstones,
@@ -66,5 +67,6 @@ export function mergeDiskAndOutgoing(disk: AppConfig, outgoing: AppConfig): AppC
     dayMemories,
     deletedDayMemories,
     coexistence,
+    activity: mergeActivity(disk.activity, outgoing.activity),
   });
 }

@@ -1,5 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { openList } from "./open-list";
 
 async function openPhoneSettings(page: Page) {
   await page.getByRole("button", { name: "小工具", exact: true }).click();
@@ -20,8 +21,11 @@ test.describe("手机宽度", () => {
       page.getByRole("button", { name: "周", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "列表", exact: true }),
+      page.getByRole("button", { name: "记录册", exact: true }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "列表", exact: true }),
+    ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "小工具", exact: true }),
     ).toBeVisible();
@@ -40,7 +44,7 @@ test.describe("手机宽度", () => {
     await dialog.locator("#end").fill("09:00");
     await dialog.getByRole("button", { name: "保存" }).click();
     await expect(page.getByText("已添加日程")).toBeVisible();
-    await page.getByRole("button", { name: "列表", exact: true }).click();
+    await openList(page);
     const row = page.locator("li").filter({ hasText: "手机备注" });
     await expect(row.getByText("带伞")).toBeVisible();
   });
