@@ -15,6 +15,7 @@ import {
 import { useConfigStore } from "@/store/config-store";
 import {
   publishRoomRedirect,
+  pushSelfSlice,
   syncRoomOnce,
   type SyncedCoexistence,
 } from "@/lib/sync/couple";
@@ -369,6 +370,124 @@ describe("two clients against a local relay", () => {
     if (!result.ok) return;
     expect(result.changed).toBe(false);
     expect(result.room.rev).toBe(sinceRev);
+    expect(result.room).not.toHaveProperty("members");
+    expect(JSON.stringify(result.room)).not.toContain("payload");
+  });
+
+  it("空等不带回照片密文，房间变了仍带回并合并日程和照片", async () => {
+    const code = generateInviteCode(6);
+    const a = client({ inviteCode: code, selfName: "甲" });
+    const bytes = new Uint8Array(48 * 1024);
+    bytes[0] = 9;
+    const data = Buffer.from(bytes).toString("base64");
+    add(a, "see", "看照片");
+    const memory = {
+      date: "2026-12-03",
+      note: "窗边",
+      updatedAt: stamp(),
+      photos: [
+        {
+          id: "window-1",
+          file: "window01.jpg",
+          mime: "image/jpeg" as const,
+          bytes: bytes.byteLength,
+          data,
+        },
+      ],
+    };
+    const pushed = await pushSelfSlice({
+      inviteCode: code,
+      couple: a.couple,
+      items: a.items,
+      deletedItems: a.deletedItems,
+      dayMemories: [memory],
+      deletedDayMemories: {},
+      baseUrl: BASE,
+    });
+    expect(pushed.ok).toBe(true);
+    const before = await fetchRoom(code, BASE);
+    expect(before.ok).toBe(true);
+    if (!before.ok) return;
+    const sinceRev = before.data.rev ?? 0;
+
+    const idleRes = await fetch(
+      `${BASE}/v1/rooms/${encodeURIComponent(code)}/wait?sinceRev=${sinceRev}&timeoutMs=80`,
+    );
+    const idleText = await idleRes.text();
+    const idle = JSON.parse(idleText) as {
+      changed?: boolean;
+      rev?: number;
+      members?: unknown;
+    };
+    expect(idleRes.status).toBe(200);
+    expect(idle).toEqual({ changed: false, rev: sinceRev });
+    expect(idle).not.toHaveProperty("members");
+    expect(idleText).not.toContain("payload");
+
+    const wake = fetch(
+      `${BASE}/v1/rooms/${encodeURIComponent(code)}/wait?sinceRev=${sinceRev}&timeoutMs=4000`,
+    );
+    await new Promise((r) => setTimeout(r, 40));
+    add(a, "see2", "再看一眼");
+    const again = await pushSelfSlice({
+      inviteCode: code,
+      couple: a.couple,
+      items: a.items,
+      deletedItems: a.deletedItems,
+      dayMemories: [memory],
+      deletedDayMemories: {},
+      baseUrl: BASE,
+    });
+    expect(again.ok).toBe(true);
+    const changedRes = await wake;
+    const changedText = await changedRes.text();
+    const changed = JSON.parse(changedText) as {
+      changed?: boolean;
+      members?: { payload?: string }[];
+    };
+    expect(changed.changed).toBe(true);
+    expect(changed.members).toHaveLength(1);
+    expect(changed.members?.[0]?.payload?.length ?? 0).toBeGreaterThan(1000);
+
+    const idleBytes = Buffer.byteLength(idleText);
+    const changedBytes = Buffer.byteLength(changedText);
+    expect(idleBytes).toBeLessThan(80);
+    expect(changedBytes).toBeGreaterThan(idleBytes * 10);
+
+    const files = new Map<string, Uint8Array>();
+    const b = client({ inviteCode: code, selfName: "乙" });
+    const merged = await syncRoomOnce({
+      inviteCode: code,
+      couple: b.couple,
+      items: b.items,
+      deletedItems: b.deletedItems,
+      dayMemories: [],
+      deletedDayMemories: {},
+      baseUrl: BASE,
+      photos: {
+        async write(date, file, photo) {
+          files.set(`${date}/${file}`, photo);
+        },
+        async read() {
+          return null;
+        },
+      },
+      latest: () => ({
+        items: b.items,
+        deletedItems: b.deletedItems,
+        dayMemories: [],
+        deletedDayMemories: {},
+        couple: b.couple,
+      }),
+    });
+    expect(merged.error).toBeUndefined();
+    expect(merged.items.map((it) => it.title).sort()).toEqual([
+      "再看一眼",
+      "看照片",
+    ]);
+    expect(merged.dayMemories[0]?.note).toBe("窗边");
+    expect(merged.dayMemories[0]?.photos[0]?.file).toBe("window01.jpg");
+    expect(files.get("2026-12-03/window01.jpg")).toEqual(bytes);
   });
 
   it("不带 docRev 的旧客户端推送仍能写入并唤醒", async () => {

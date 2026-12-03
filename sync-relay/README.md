@@ -34,5 +34,5 @@ curl -sS https://ejdibhezdfvv.sealosgzg.site/health
 ## API
 
 - `GET /v1/rooms/:code` → `{ rev, updatedAt, members: [{ memberId/personId, payload, updatedAt, … }] }`
-- `GET /v1/rooms/:code/wait?sinceRev=&timeoutMs=` → 代数变了立刻返回 `{ changed: true, rev, members }`；到点没变则 `{ changed: false }`
+- `GET /v1/rooms/:code/wait?sinceRev=&timeoutMs=` → 代数变了立刻返回 `{ changed: true, rev, members }`；到点没变则只返回 `{ changed: false, rev }`，不带成员密文
 - `PUT /v1/rooms/:code/members/:personId` → 写入该身份切片。可选 `docRev`（明文指纹）：相同则不改房间、不唤醒。不带 `docRev` 的 0.2.2 客户端仍按原样写入。第 3 个不同 personId 返回 `room_full`

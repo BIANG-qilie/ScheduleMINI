@@ -84,6 +84,11 @@ function roomBody(code, room, extra = {}) {
   };
 }
 
+/** 长轮询到点没变。成员密文里有照片，空等只回代数。 */
+function idleWaitBody(room) {
+  return { changed: false, rev: room?.rev ?? 0 };
+}
+
 function clampWait(raw) {
   const n = Number(raw);
   if (!Number.isFinite(n)) return DEFAULT_WAIT_MS;
@@ -112,7 +117,7 @@ function holdWait(req, res, code, timeoutMs) {
   const waiter = { res, timer: /** @type {NodeJS.Timeout} */ (null) };
   waiter.timer = setTimeout(() => {
     removeWaiter(code, waiter);
-    json(res, 200, roomBody(code, rooms.get(code) ?? null, { changed: false }));
+    json(res, 200, idleWaitBody(rooms.get(code) ?? null));
   }, timeoutMs);
   let set = waiters.get(code);
   if (!set) {
@@ -189,7 +194,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (timeoutMs === 0) {
-      json(res, 200, roomBody(code, room, { changed: false }));
+      json(res, 200, idleWaitBody(room));
       return;
     }
     holdWait(req, res, code, timeoutMs);
