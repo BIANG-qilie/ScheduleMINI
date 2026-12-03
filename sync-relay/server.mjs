@@ -4,7 +4,8 @@
  * Max 2 distinct personIds (couple); same personId may be written by many devices (LWW by updatedAt).
  *
  * GET /v1/rooms/:code/wait?sinceRev=&timeoutMs=  hangs until rev changes.
- * Clients on 0.2.2 keep using GET + PUT; payload ciphertext is unchanged.
+ * Wait responses are only { changed, rev }. Photo bytes live in /blobs/:hash.
+ * Clients on 0.2.2 keep using GET + PUT; slice ciphertext is unchanged.
  *
  * Run: node sync-relay/server.mjs
  * Default: http://127.0.0.1:8787
@@ -17,8 +18,12 @@ const MAX_PERSONS = 2;
 const DEFAULT_WAIT_MS = 25_000;
 const MAX_WAIT_MS = 30_000;
 
-/** @type {Map<string, { persons: Map<string, object>, updatedAt: string | null, rev: number }>} */
+/** @type {Map<string, { persons: Map<string, object>, blobs: Map<string, string>, updatedAt: string | null, rev: number }>} */
 const rooms = new Map();
+
+const BLOB_HASH_RE = /^[0-9a-f]{64}$/;
+/** 320 KiB 明文经 AES-GCM 再 base64 之后的上限。 */
+const MAX_BLOB_CHARS = 500_000;
 
 /** @type {Map<string, Set<{ res: import("node:http").ServerResponse, timer: NodeJS.Timeout }>>} */
 const waiters = new Map();
@@ -84,9 +89,19 @@ function roomBody(code, room, extra = {}) {
   };
 }
 
-/** 长轮询到点没变。成员密文里有照片，空等只回代数。 */
-function idleWaitBody(room) {
-  return { changed: false, rev: room?.rev ?? 0 };
+/** 长轮询只回答有没有新代数。成员密文由醒来后的完整同步去取。 */
+function waitBody(room, changed) {
+  return { changed, rev: room?.rev ?? 0 };
+}
+
+function ensureRoom(code) {
+  let room = rooms.get(code);
+  if (!room) {
+    room = { persons: new Map(), blobs: new Map(), updatedAt: null, rev: 0 };
+    rooms.set(code, room);
+  }
+  if (!room.blobs) room.blobs = new Map();
+  return room;
 }
 
 function clampWait(raw) {
@@ -109,7 +124,7 @@ function notify(code) {
   for (const waiter of [...set]) {
     clearTimeout(waiter.timer);
     removeWaiter(code, waiter);
-    json(waiter.res, 200, roomBody(code, room, { changed: true }));
+    json(waiter.res, 200, waitBody(room, true));
   }
 }
 
@@ -117,7 +132,7 @@ function holdWait(req, res, code, timeoutMs) {
   const waiter = { res, timer: /** @type {NodeJS.Timeout} */ (null) };
   waiter.timer = setTimeout(() => {
     removeWaiter(code, waiter);
-    json(res, 200, idleWaitBody(rooms.get(code) ?? null));
+    json(res, 200, waitBody(rooms.get(code) ?? null, false));
   }, timeoutMs);
   let set = waiters.get(code);
   if (!set) {
@@ -171,10 +186,16 @@ const server = http.createServer(async (req, res) => {
   }
 
   const isWait = parts[3] === "wait" && !parts[4];
+  const isBlobs = parts[3] === "blobs" && !parts[5];
+  const blobHash = isBlobs && parts[4] ? String(parts[4]).toLowerCase() : "";
   const personId =
     parts[3] === "members" && parts[4] ? decodeURIComponent(parts[4]) : null;
-  if (parts[3] && !isWait && !personId) {
+  if (parts[3] && !isWait && !personId && !isBlobs) {
     json(res, 404, { error: "not_found" });
+    return;
+  }
+  if (blobHash && !BLOB_HASH_RE.test(blobHash)) {
+    json(res, 400, { error: "bad_hash" });
     return;
   }
 
@@ -190,18 +211,57 @@ const server = http.createServer(async (req, res) => {
     }
     const timeoutMs = clampWait(url.searchParams.get("timeoutMs"));
     if (current !== sinceRev) {
-      json(res, 200, roomBody(code, room, { changed: true }));
+      json(res, 200, waitBody(room, true));
       return;
     }
     if (timeoutMs === 0) {
-      json(res, 200, idleWaitBody(room));
+      json(res, 200, waitBody(room, false));
       return;
     }
     holdWait(req, res, code, timeoutMs);
     return;
   }
 
-  if (req.method === "GET" && !personId) {
+  if (req.method === "GET" && isBlobs && !blobHash) {
+    const room = rooms.get(code);
+    json(res, 200, { hashes: room ? [...room.blobs.keys()].sort() : [] });
+    return;
+  }
+
+  if (req.method === "GET" && blobHash) {
+    const payload = rooms.get(code)?.blobs.get(blobHash);
+    if (!payload) {
+      json(res, 404, { error: "not_found" });
+      return;
+    }
+    json(res, 200, { hash: blobHash, payload });
+    return;
+  }
+
+  if (req.method === "PUT" && blobHash) {
+    const room = ensureRoom(code);
+    if (room.blobs.has(blobHash)) {
+      await readBody(req);
+      json(res, 200, { hash: blobHash, stored: true, unchanged: true });
+      return;
+    }
+    try {
+      const body = await readBody(req);
+      const payload = String(body.payload || "");
+      if (!payload || payload.length > MAX_BLOB_CHARS) {
+        json(res, 400, { error: "bad_payload" });
+        return;
+      }
+      room.blobs.set(blobHash, payload);
+      json(res, 200, { hash: blobHash, stored: true });
+      return;
+    } catch {
+      json(res, 400, { error: "bad_json" });
+      return;
+    }
+  }
+
+  if (req.method === "GET" && !personId && !isBlobs) {
     json(res, 200, roomBody(code, rooms.get(code) ?? null));
     return;
   }
@@ -219,11 +279,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      let room = rooms.get(code);
-      if (!room) {
-        room = { persons: new Map(), updatedAt: null, rev: 0 };
-        rooms.set(code, room);
-      }
+      const room = ensureRoom(code);
 
       const existing = room.persons.get(personId);
       if (!existing && room.persons.size >= MAX_PERSONS) {

@@ -10,22 +10,30 @@ import { mergeActivity, packActivity, readSliceActivity } from "@/lib/activity";
 import { normalizeAddress } from "@/lib/config";
 import {
   applyDayMemoryTombstones,
+  dayLabel,
   mergeDayMemoriesLww,
   mergeDayMemorySlice,
   prepareSyncMemories,
   type DayPhotoPort,
   type IncomingPhotoBlob,
+  type PendingPhoto,
   type SyncedDayMemory,
 } from "@/lib/day-memory";
 import {
+  decryptBytes,
   decryptPayload,
+  digestBytes,
   digestJson,
+  encryptBytes,
   encryptPayload,
   normalizeInviteCode,
 } from "@/lib/sync/crypto";
 import {
+  fetchPhotoBlob,
+  fetchPhotoHashes,
   fetchRoom,
   pushMemberSlice,
+  pushPhotoBlob,
   relayPersonId,
   type RelayMember,
 } from "@/lib/sync/relay";
@@ -59,7 +67,7 @@ export type PersonSlice = {
   /** 缺省表示这台旧端还不同步纪念日，合并时保留本地 */
   anniversaries?: Anniversary[];
   deletedAnniversaries?: Tombstones;
-  /** 缺省表示这台旧端还不同步「这一天」。照片 data 只在切片里，不进配置。 */
+  /** 缺省表示这台旧端还不同步「这一天」。照片只留哈希，字节在单独的加密块里。 */
   dayMemories?: SyncedDayMemory[];
   deletedDayMemories?: Tombstones;
   /**
@@ -460,7 +468,14 @@ export async function buildEncryptedSelfSlice(
       : {}),
     ...(dayMemories
       ? {
-          dayMemories,
+          dayMemories: dayMemories.map((memory) => ({
+            ...memory,
+            photos: memory.photos.map((photo) => {
+              const { data, ...rest } = photo;
+              void data;
+              return rest;
+            }),
+          })),
           deletedDayMemories: deletedDayMemories ?? {},
         }
       : {}),
@@ -501,6 +516,7 @@ export async function pullAndMergePartner(args: {
   dayMemories: DayMemory[];
   deletedDayMemories: Tombstones;
   memoryBlobs: IncomingPhotoBlob[];
+  memoryPending: PendingPhoto[];
   memoryErrors: string[];
   activity: ActivityEvent[];
   /** 对方的切片没有记录册字段。内容仍合并，调用方要明说。 */
@@ -517,6 +533,7 @@ export async function pullAndMergePartner(args: {
     dayMemories: args.dayMemories ?? [],
     deletedDayMemories: mergeTombstones(args.deletedDayMemories),
     memoryBlobs: [] as IncomingPhotoBlob[],
+    memoryPending: [] as PendingPhoto[],
     memoryErrors: [] as string[],
   });
   const code = normalizeInviteCode(args.inviteCode);
@@ -553,6 +570,7 @@ export async function pullAndMergePartner(args: {
   let dayMemories = [...(args.dayMemories ?? [])];
   let deletedDayMemories = mergeTombstones(args.deletedDayMemories);
   let memoryBlobs: IncomingPhotoBlob[] = [];
+  let memoryPending: PendingPhoto[] = [];
   let memoryErrors: string[] = [];
   let selfSliceMerged = false;
   let addressForThem = addressStamp(
@@ -597,6 +615,10 @@ export async function pullAndMergePartner(args: {
       ...memoryBlobs.filter((blob) => live.has(`${blob.date}/${blob.file}`)),
       ...nextMemories.blobs,
     ];
+    memoryPending = [
+      ...memoryPending.filter((photo) => live.has(`${photo.date}/${photo.file}`)),
+      ...nextMemories.pending,
+    ];
     memoryErrors = [...memoryErrors, ...nextMemories.errors];
     const read = readSliceActivity(
       slice,
@@ -611,6 +633,7 @@ export async function pullAndMergePartner(args: {
     dayMemories,
     deletedDayMemories,
     memoryBlobs,
+    memoryPending,
     memoryErrors,
   });
 
@@ -844,6 +867,68 @@ export type SyncRoomArgs = {
  * 若这次拉取时对方还没进房间，推送返回的成员列表里已经有对方，会再合并一次。
  * 若本身份留了换房间标记，则改去新房间同步，不再把旧切片推回原房间。
  */
+async function materializePhotoRefs(args: {
+  inviteCode: string;
+  refs: readonly PendingPhoto[];
+  photos?: DayPhotoPort;
+  baseUrl?: string | null;
+  local: readonly DayMemory[];
+}): Promise<{ writeError: string | null; errors: string[] }> {
+  if (args.refs.length === 0) return { writeError: null, errors: [] };
+  if (!args.photos) return { writeError: "照片没有保存下来", errors: [] };
+  const photos = args.photos;
+  const byHash = new Map<string, Uint8Array>();
+  for (const memory of args.local) {
+    for (const photo of memory.photos) {
+      const bytes = await photos.read(memory.date, photo.file);
+      if (!bytes || bytes.byteLength === 0) continue;
+      const hash = await digestBytes(bytes);
+      if (!byHash.has(hash)) byHash.set(hash, bytes);
+    }
+  }
+  const errors: string[] = [];
+  for (const ref of args.refs) {
+    const atPath = await photos.read(ref.date, ref.file);
+    if (
+      atPath &&
+      atPath.byteLength === ref.bytes &&
+      (await digestBytes(atPath)) === ref.hash
+    ) {
+      if (!byHash.has(ref.hash)) byHash.set(ref.hash, atPath);
+      continue;
+    }
+    let plain = byHash.get(ref.hash) ?? null;
+    if (plain && plain.byteLength !== ref.bytes) plain = null;
+    if (!plain) {
+      const got = await fetchPhotoBlob(args.inviteCode, ref.hash, args.baseUrl);
+      if (!got.ok) {
+        errors.push(`「${dayLabel(ref.date)}」有照片没有传过来`);
+        continue;
+      }
+      try {
+        plain = await decryptBytes(args.inviteCode, got.data.payload);
+      } catch {
+        errors.push(`「${dayLabel(ref.date)}」有照片没有传过来`);
+        continue;
+      }
+      if (
+        plain.byteLength !== ref.bytes ||
+        (await digestBytes(plain)) !== ref.hash
+      ) {
+        errors.push(`「${dayLabel(ref.date)}」有照片没有传过来`);
+        continue;
+      }
+      byHash.set(ref.hash, plain);
+    }
+    try {
+      await photos.write(ref.date, ref.file, plain);
+    } catch {
+      return { writeError: "照片没有保存下来", errors };
+    }
+  }
+  return { writeError: null, errors };
+}
+
 export async function syncRoomOnce(args: SyncRoomArgs): Promise<SyncOnceResult> {
   return syncRoomOnceAt(args, 0);
 }
@@ -889,6 +974,7 @@ async function syncRoomOnceAt(
   }
 
   let memoryWriteError: string | null = null;
+  const photoErrors: string[] = [];
   if (pulled.memoryBlobs.length > 0) {
     if (!args.photos) {
       memoryWriteError = "照片没有保存下来";
@@ -901,6 +987,17 @@ async function syncRoomOnceAt(
         memoryWriteError = "照片没有保存下来";
       }
     }
+  }
+  if (!memoryWriteError && pulled.memoryPending.length > 0) {
+    const saved = await materializePhotoRefs({
+      inviteCode: args.inviteCode,
+      refs: pulled.memoryPending,
+      photos: args.photos,
+      baseUrl: args.baseUrl,
+      local: args.dayMemories ?? [],
+    });
+    if (saved.writeError) memoryWriteError = saved.writeError;
+    photoErrors.push(...saved.errors);
   }
 
   if (args.afterPull) await args.afterPull();
@@ -942,17 +1039,43 @@ async function syncRoomOnceAt(
     ),
     deletedDayMemories,
   );
-  const memoryErrors = [...pulled.memoryErrors];
+  const memoryErrors = [...pulled.memoryErrors, ...photoErrors];
   let packedMemories: SyncedDayMemory[] | null = null;
   if (memoryWriteError) {
     dayMemories = now.dayMemories ?? args.dayMemories ?? [];
     memoryErrors.push(memoryWriteError);
   } else if (args.dayMemories !== undefined) {
-    const prepared = await prepareSyncMemories(dayMemories, (date, file) =>
-      args.photos ? args.photos.read(date, file) : null,
+    const listed = await fetchPhotoHashes(args.inviteCode, args.baseUrl);
+    const stored = new Set(
+      listed.ok && Array.isArray(listed.data.hashes) ? listed.data.hashes : [],
     );
-    packedMemories = prepared.memories;
+    const prepared = await prepareSyncMemories(
+      dayMemories,
+      (date, file) => (args.photos ? args.photos.read(date, file) : null),
+      stored,
+    );
+    const failed = new Set<string>();
+    for (const upload of prepared.uploads) {
+      const payload = await encryptBytes(args.inviteCode, upload.bytes);
+      const put = await pushPhotoBlob({
+        inviteCode: args.inviteCode,
+        hash: upload.hash,
+        payload,
+        baseUrl: args.baseUrl,
+      });
+      if (!put.ok) failed.add(upload.hash);
+    }
+    packedMemories = prepared.memories.map((memory) => ({
+      ...memory,
+      photos: memory.photos.map((photo) => {
+        if (!photo.hash || !failed.has(photo.hash)) return photo;
+        const { hash, ...rest } = photo;
+        void hash;
+        return rest;
+      }),
+    }));
     memoryErrors.push(...prepared.errors);
+    if (failed.size > 0) memoryErrors.push("有照片没有传出去");
   }
   const addressForThem = mergeAddressLww(
     addressStamp(pulled.couple.addressForThem, pulled.couple.addressForThemAt),

@@ -37,14 +37,45 @@ export async function deriveInviteKey(inviteCode: string): Promise<CryptoKey> {
 }
 
 /** 明文文档指纹。密文每次随机，不能用来判断内容有没有变。 */
-export async function digestJson(data: unknown): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(JSON.stringify(data)),
-  );
+export async function digestBytes(bytes: Uint8Array): Promise<string> {
+  const plain = new Uint8Array(bytes.byteLength);
+  plain.set(bytes);
+  const digest = await crypto.subtle.digest("SHA-256", plain);
   return [...new Uint8Array(digest)]
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
+}
+
+export async function digestJson(data: unknown): Promise<string> {
+  return digestBytes(new TextEncoder().encode(JSON.stringify(data)));
+}
+
+/** 照片块。邀请码密钥与切片相同，明文是原始字节，不是 JSON。 */
+export async function encryptBytes(
+  inviteCode: string,
+  bytes: Uint8Array,
+): Promise<string> {
+  const key = await deriveInviteKey(inviteCode);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const plain = new Uint8Array(bytes.byteLength);
+  plain.set(bytes);
+  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain);
+  const packed = new Uint8Array(iv.length + cipher.byteLength);
+  packed.set(iv, 0);
+  packed.set(new Uint8Array(cipher), iv.length);
+  return bytesToBase64(packed);
+}
+
+export async function decryptBytes(
+  inviteCode: string,
+  payload: string,
+): Promise<Uint8Array> {
+  const key = await deriveInviteKey(inviteCode);
+  const packed = base64ToBytes(payload);
+  const iv = packed.slice(0, 12);
+  const data = packed.slice(12);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
+  return new Uint8Array(plain);
 }
 
 export async function encryptPayload(

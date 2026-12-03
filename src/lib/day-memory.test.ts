@@ -19,6 +19,7 @@ import {
   anniversaryFocusDate,
   anniversaryNamesOnDate,
   commitPhotoBytes,
+  encodePhotoData,
   countdownMemoryDate,
   lastYearDateKey,
   lastYearMemory,
@@ -293,7 +294,12 @@ describe("同步上限", () => {
       return files.get(`${date}/${file}`) ?? null;
     });
     expect(prepared.errors).toEqual([]);
-    expect(prepared.memories[0]?.photos[0]?.data).toBeTruthy();
+    expect(prepared.uploads).toHaveLength(1);
+    expect(prepared.memories[0]?.photos[0]?.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(prepared.memories[0]?.photos[0]?.data).toBeUndefined();
+    expect(JSON.stringify(prepared.memories)).not.toContain(
+      Buffer.from(bytes).toString("base64"),
+    );
 
     const code = "ABC234";
     const payload = await encryptPayload(code, {
@@ -308,18 +314,41 @@ describe("同步上限", () => {
     });
     expect(merged.errors).toEqual([]);
     expect(merged.dayMemories[0]?.note).toBe("在一起");
-    expect(merged.blobs[0]?.bytes).toEqual(bytes);
+    expect(merged.blobs).toEqual([]);
+    expect(merged.pending[0]?.hash).toBe(prepared.memories[0]?.photos[0]?.hash);
+    expect(JSON.stringify(payload)).not.toContain(Buffer.from(bytes).toString("base64"));
     expect(JSON.stringify(merged.dayMemories)).not.toContain("data");
+
+    const held = await prepareSyncMemories(
+      local ? [local] : [],
+      async (date, file) => files.get(`${date}/${file}`) ?? null,
+      new Set([prepared.memories[0]?.photos[0]?.hash ?? ""]),
+    );
+    expect(held.uploads).toEqual([]);
+    expect(held.memories[0]?.photos[0]?.hash).toBe(prepared.memories[0]?.photos[0]?.hash);
+
+    const legacy = mergeDayMemorySlice([], {}, {
+      dayMemories: [
+        {
+          ...local,
+          photos: [{ ...local.photos[0], data: encodePhotoData(bytes) }],
+        },
+      ],
+      deletedDayMemories: {},
+    });
+    expect(legacy.errors).toEqual([]);
+    expect(legacy.blobs[0]?.bytes).toEqual(bytes);
 
     const kept = mergeDayMemorySlice([local], {}, {});
     expect(kept.dayMemories).toEqual([local]);
     expect(kept.blobs).toEqual([]);
 
-    const bulky = new Uint8Array(DAY_MEMORY_PHOTO_MAX_BYTES);
     const many: DayMemory[] = [];
     const bulkyFiles = new Map<string, Uint8Array>();
     for (let index = 0; index < 8; index += 1) {
       const date = `2026-09-${String(10 + index).padStart(2, "0")}`;
+      const bulky = new Uint8Array(DAY_MEMORY_PHOTO_MAX_BYTES);
+      bulky[0] = index;
       const item = photo(`bulk0000${index}`, bulky.byteLength);
       many.push(memory(date, [item], "短记"));
       bulkyFiles.set(`${date}/${item.file}`, bulky);
@@ -327,8 +356,8 @@ describe("同步上限", () => {
     const over = await prepareSyncMemories(many, async (date, file) => {
       return bulkyFiles.get(`${date}/${file}`) ?? null;
     });
-    const sent = over.memories.filter((item) => item.photos.some((pic) => pic.data));
-    const skipped = over.memories.filter((item) => item.photos.every((pic) => !pic.data));
+    const sent = over.memories.filter((item) => item.photos.some((pic) => pic.hash));
+    const skipped = over.memories.filter((item) => item.photos.every((pic) => !pic.hash));
     expect(sent.length).toBeGreaterThan(0);
     expect(skipped.length).toBeGreaterThan(0);
     expect(over.errors.length).toBe(skipped.length);
@@ -339,10 +368,22 @@ describe("同步上限", () => {
     );
     expect(sentBytes).toBeLessThanOrEqual(DAY_MEMORY_SYNC_MAX_BYTES);
     expect(many).toHaveLength(8);
+    const stored = new Set(
+      sent.flatMap((item) =>
+        item.photos.flatMap((pic) => (pic.hash ? [pic.hash] : [])),
+      ),
+    );
+    const rest = await prepareSyncMemories(many, async (date, file) => {
+      return bulkyFiles.get(`${date}/${file}`) ?? null;
+    }, stored);
+    expect(rest.errors).toEqual([]);
+    expect(rest.memories.every((item) => item.photos[0]?.hash)).toBe(true);
+    expect(rest.uploads).toHaveLength(many.length - sent.length);
 
     const missing = await prepareSyncMemories([local], async () => null);
     expect(missing.errors[0]).toContain("读不出来");
-    expect(missing.memories[0]?.photos[0]?.data).toBeUndefined();
+    expect(missing.memories[0]?.photos[0]?.hash).toBeUndefined();
+    expect(missing.uploads).toEqual([]);
     expect(local.photos).toHaveLength(1);
 
     const invalid = mergeDayMemorySlice([local], {}, {

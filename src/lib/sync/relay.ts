@@ -192,7 +192,7 @@ export async function waitForRoomChange(args: {
     sinceRev: String(args.sinceRev),
     timeoutMs: String(timeoutMs),
   });
-  const res = await request<RelayRoom & { changed?: boolean }>(
+  const res = await request<{ changed?: boolean; rev?: number }>(
     `/v1/rooms/${encodeURIComponent(code)}/wait?${q}`,
     { signal: args.signal },
     args.baseUrl,
@@ -201,6 +201,48 @@ export async function waitForRoomChange(args: {
   return {
     ok: true as const,
     changed: res.data.changed === true,
-    room: res.data,
+    rev: typeof res.data.rev === "number" ? res.data.rev : 0,
   };
+}
+
+export async function fetchPhotoHashes(
+  inviteCode: string,
+  baseUrl?: string | null,
+) {
+  const code = normalizeInviteCode(inviteCode);
+  return request<{ hashes?: string[] }>(
+    `/v1/rooms/${encodeURIComponent(code)}/blobs`,
+    undefined,
+    baseUrl,
+  );
+}
+
+export async function pushPhotoBlob(args: {
+  inviteCode: string;
+  hash: string;
+  payload: string;
+  baseUrl?: string | null;
+}) {
+  const code = normalizeInviteCode(args.inviteCode);
+  return request<{ hash: string; stored?: boolean; unchanged?: boolean }>(
+    `/v1/rooms/${encodeURIComponent(code)}/blobs/${encodeURIComponent(args.hash)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ payload: args.payload }),
+    },
+    args.baseUrl,
+  );
+}
+
+export async function fetchPhotoBlob(
+  inviteCode: string,
+  hash: string,
+  baseUrl?: string | null,
+) {
+  const code = normalizeInviteCode(inviteCode);
+  return request<{ hash: string; payload: string }>(
+    `/v1/rooms/${encodeURIComponent(code)}/blobs/${encodeURIComponent(hash)}`,
+    undefined,
+    baseUrl,
+  );
 }

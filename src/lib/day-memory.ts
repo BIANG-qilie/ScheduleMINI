@@ -20,12 +20,18 @@ import {
   DAY_MEMORY_SYNC_MAX_BYTES,
   type DayMemoryMime,
 } from "@/lib/day-memory-limits";
+import { digestBytes } from "@/lib/sync/crypto";
 
 export type { DayMemory, DayMemoryPhoto, DayMemoryMime };
 
-export type SyncedDayPhoto = DayMemoryPhoto & { data?: string };
+export type SyncedDayPhoto = DayMemoryPhoto & {
+  /** 0.3.4 把字节放在切片里。新切片不写这个字段。 */
+  data?: string;
+  /** 明文内容的 SHA-256。字节在房间的加密块里。 */
+  hash?: string;
+};
 
-/** 加密切片里的一天。data 是照片字节，不写入 config.json。 */
+/** 加密切片里的一天。只有哈希，不写 config.json，也不再夹带照片字节。 */
 export type SyncedDayMemory = Omit<DayMemory, "photos"> & {
   photos: SyncedDayPhoto[];
 };
@@ -329,23 +335,37 @@ export function decodePhotoData(data: string) {
   }
 }
 
+export type PhotoUpload = {
+  hash: string;
+  bytes: Uint8Array;
+};
+
 export type PreparedSync = {
   memories: SyncedDayMemory[];
   errors: string[];
+  /** 房间里还没有的块。已有哈希不在这里。 */
+  uploads: PhotoUpload[];
 };
 
 /**
- * 短记始终带上。照片按天整包放进体积预算，放不下就报错，不悄悄丢掉本地文件。
+ * 短记始终带上。照片按内容哈希列入切片，字节不进切片。
+ * 房间里已有的哈希不占这一次的 1.5 MiB，也不进入 uploads。
+ * 放不下就报错，不悄悄丢掉本地文件。
  */
 export async function prepareSyncMemories(
   memories: readonly DayMemory[],
   read: (date: string, file: string) => Promise<Uint8Array | null> | Uint8Array | null,
+  storedHashes?: ReadonlySet<string>,
 ): Promise<PreparedSync> {
+  const stored = storedHashes ?? new Set<string>();
   const ordered = [...memories].sort((a, b) => {
     if (a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? 1 : -1;
     return a.date < b.date ? 1 : -1;
   });
   const errors: string[] = [];
+  const uploads: PhotoUpload[] = [];
+  const queued = new Set<string>();
+  const accepted = new Set<string>();
   let used = 0;
   const packed: SyncedDayMemory[] = [];
   for (const memory of ordered) {
@@ -354,22 +374,29 @@ export async function prepareSyncMemories(
       continue;
     }
     const label = dayLabel(memory.date);
-    const files: { photo: DayMemoryPhoto; bytes: Uint8Array | null }[] = [];
+    const files: { photo: DayMemoryPhoto; bytes: Uint8Array | null; hash: string }[] = [];
     let missing = false;
     let dayBytes = 0;
+    let freshBytes = 0;
+    const dayFresh = new Set<string>();
     for (const photo of memory.photos) {
       const bytes = await read(memory.date, photo.file);
       if (!bytes || bytes.byteLength !== photo.bytes) {
         missing = true;
-        files.push({ photo, bytes: null });
+        files.push({ photo, bytes: null, hash: "" });
         continue;
       }
+      const hash = await digestBytes(bytes);
       dayBytes += bytes.byteLength;
-      files.push({ photo, bytes });
+      if (!stored.has(hash) && !accepted.has(hash) && !dayFresh.has(hash)) {
+        freshBytes += bytes.byteLength;
+        dayFresh.add(hash);
+      }
+      files.push({ photo, bytes, hash });
     }
     const over =
       dayBytes > DAY_MEMORY_DAY_MAX_BYTES ||
-      used + dayBytes > DAY_MEMORY_SYNC_MAX_BYTES ||
+      used + freshBytes > DAY_MEMORY_SYNC_MAX_BYTES ||
       files.some((item) => (item.bytes?.byteLength ?? 0) > DAY_MEMORY_PHOTO_MAX_BYTES);
     if (missing) {
       errors.push(`「${label}」有照片读不出来，没有传出去`);
@@ -377,20 +404,37 @@ export async function prepareSyncMemories(
       errors.push(`「${label}」的照片超出同步体积，没有传出去`);
     }
     const include = !missing && !over;
-    if (include) used += dayBytes;
+    if (include) {
+      used += freshBytes;
+      for (const hash of dayFresh) accepted.add(hash);
+    }
     packed.push({
       ...memory,
-      photos: files.map(({ photo, bytes }) => ({
-        id: photo.id,
-        file: photo.file,
-        mime: photo.mime,
-        bytes: photo.bytes,
-        ...(include && bytes ? { data: encodePhotoData(bytes) } : {}),
-      })),
+      photos: files.map(({ photo, bytes, hash }) => {
+        if (include && bytes && hash) {
+          if (!stored.has(hash) && !queued.has(hash)) {
+            queued.add(hash);
+            uploads.push({ hash, bytes });
+          }
+          return {
+            id: photo.id,
+            file: photo.file,
+            mime: photo.mime,
+            bytes: photo.bytes,
+            hash,
+          };
+        }
+        return {
+          id: photo.id,
+          file: photo.file,
+          mime: photo.mime,
+          bytes: photo.bytes,
+        };
+      }),
     });
   }
   packed.sort((a, b) => a.date.localeCompare(b.date));
-  return { memories: packed, errors };
+  return { memories: packed, errors, uploads };
 }
 
 export type IncomingPhotoBlob = {
@@ -399,12 +443,23 @@ export type IncomingPhotoBlob = {
   bytes: Uint8Array;
 };
 
+export type PendingPhoto = {
+  date: string;
+  file: string;
+  hash: string;
+  bytes: number;
+};
+
 export type MergedDayMemories = {
   dayMemories: DayMemory[];
   deletedDayMemories: Record<string, string>;
   blobs: IncomingPhotoBlob[];
+  /** 切片里只有哈希、字节还没在这次合并里落地的照片。 */
+  pending: PendingPhoto[];
   errors: string[];
 };
+
+const PHOTO_HASH_RE = /^[0-9a-f]{64}$/;
 
 function memoryUpdatedAt(memory: DayMemory) {
   return memory.updatedAt || "1970-01-01T00:00:00.000Z";
@@ -439,6 +494,7 @@ function adoptSyncedDay(memory: SyncedDayMemory): {
   ok: true;
   memory: DayMemory;
   blobs: IncomingPhotoBlob[];
+  pending: PendingPhoto[];
 } | { ok: false; error: string } {
   if (!isDateKey(memory.date) || memory.photos.length > DAY_MEMORY_PHOTO_LIMIT) {
     return { ok: false, error: `「${memory.date}」的照片数据无效` };
@@ -448,6 +504,7 @@ function adoptSyncedDay(memory: SyncedDayMemory): {
   }
   const photos: DayMemoryPhoto[] = [];
   const blobs: IncomingPhotoBlob[] = [];
+  const pending: PendingPhoto[] = [];
   let total = 0;
   const ids = new Set<string>();
   for (const photo of memory.photos) {
@@ -467,6 +524,21 @@ function adoptSyncedDay(memory: SyncedDayMemory): {
       }
       total += bytes.byteLength;
       blobs.push({ date: memory.date, file: photo.file, bytes });
+    } else if (photo.hash) {
+      if (
+        !PHOTO_HASH_RE.test(photo.hash) ||
+        !(photo.bytes > 0) ||
+        photo.bytes > DAY_MEMORY_PHOTO_MAX_BYTES
+      ) {
+        return { ok: false, error: `「${dayLabel(memory.date)}」的照片数据无效` };
+      }
+      total += photo.bytes;
+      pending.push({
+        date: memory.date,
+        file: photo.file,
+        hash: photo.hash,
+        bytes: photo.bytes,
+      });
     } else if (!(photo.bytes > 0) || photo.bytes > DAY_MEMORY_PHOTO_MAX_BYTES) {
       return { ok: false, error: `「${dayLabel(memory.date)}」的照片数据无效` };
     } else {
@@ -491,6 +563,7 @@ function adoptSyncedDay(memory: SyncedDayMemory): {
       photos,
     },
     blobs,
+    pending,
   };
 }
 
@@ -514,6 +587,7 @@ export function mergeDayMemorySlice(
       dayMemories: [...local],
       deletedDayMemories: { ...(localTombstones ?? {}) },
       blobs: [],
+      pending: [],
       errors: [],
     };
   }
@@ -526,6 +600,7 @@ export function mergeDayMemorySlice(
   const errors: string[] = [];
   const incoming: DayMemory[] = [];
   const blobs: IncomingPhotoBlob[] = [];
+  const pending: PendingPhoto[] = [];
   for (const raw of slice.dayMemories ?? []) {
     const adopted = adoptSyncedDay(raw);
     if (!adopted.ok) {
@@ -541,15 +616,20 @@ export function mergeDayMemorySlice(
     }
     const localFiles = new Set(current?.photos.map((photo) => photo.file) ?? []);
     const arrived = new Set(adopted.blobs.map((blob) => blob.file));
+    const referenced = new Set(adopted.pending.map((photo) => photo.file));
     if (
       adopted.memory.photos.some(
-        (photo) => !arrived.has(photo.file) && !localFiles.has(photo.file),
+        (photo) =>
+          !arrived.has(photo.file) &&
+          !referenced.has(photo.file) &&
+          !localFiles.has(photo.file),
       )
     ) {
       errors.push(`「${dayLabel(adopted.memory.date)}」有照片没有传过来`);
     }
     incoming.push(adopted.memory);
     blobs.push(...adopted.blobs);
+    pending.push(...adopted.pending);
   }
   const merged = applyDayMemoryTombstones(
     mergeDayMemoriesLww(local, incoming),
@@ -564,6 +644,7 @@ export function mergeDayMemorySlice(
     dayMemories: merged,
     deletedDayMemories,
     blobs: blobs.filter((blob) => live.has(memoryPhotoKey(blob.date, blob.file))),
+    pending: pending.filter((photo) => live.has(memoryPhotoKey(photo.date, photo.file))),
     errors,
   };
 }

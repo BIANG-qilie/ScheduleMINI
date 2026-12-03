@@ -34,5 +34,8 @@ curl -sS https://ejdibhezdfvv.sealosgzg.site/health
 ## API
 
 - `GET /v1/rooms/:code` → `{ rev, updatedAt, members: [{ memberId/personId, payload, updatedAt, … }] }`
-- `GET /v1/rooms/:code/wait?sinceRev=&timeoutMs=` → 代数变了立刻返回 `{ changed: true, rev, members }`；到点没变则只返回 `{ changed: false, rev }`，不带成员密文
+- `GET /v1/rooms/:code/wait?sinceRev=&timeoutMs=` → 无论变没变，都只返回 `{ changed, rev }`。醒来后的客户端自己再拉完整房间
+- `GET /v1/rooms/:code/blobs` → `{ hashes }`，房间里已有的照片内容哈希，不含字节
+- `PUT /v1/rooms/:code/blobs/:hash` → 存一份邀请码加密的照片块。哈希已存在则 `unchanged`，不改房间代数
+- `GET /v1/rooms/:code/blobs/:hash` → `{ hash, payload }`
 - `PUT /v1/rooms/:code/members/:personId` → 写入该身份切片。可选 `docRev`（明文指纹）：相同则不改房间、不唤醒。不带 `docRev` 的 0.2.2 客户端仍按原样写入。第 3 个不同 personId 返回 `room_full`
