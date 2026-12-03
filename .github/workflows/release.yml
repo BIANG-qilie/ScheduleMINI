@@ -33,9 +33,9 @@ jobs:
             exit 0
           fi
           printf '%s\n' \
-            '- 某一天可以记一份共有短记，最多 6 张照片' \
-            '- 本机命令 schedulemini 和配套 Agent Skill，与桌面应用共用同一份日程' \
-            '- Windows 安装包可以编过：卸载段改为调用 un.ScheduleminiPathRemove' \
+            '- 记录册按日期翻页，看双方的改动' \
+            '- 本机命令 schedulemini 补上修改、删除、这一天、纪念日和倒数日' \
+            '- 同步的长轮询不再带回房间内容；照片按内容哈希单独存放，对方已有的不再重传' \
             > /tmp/release-notes.md
           gh release create "$TAG" \
             --title "小日程 v${VERSION}" \
@@ -118,9 +118,9 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ${{ steps.names.outputs.release_name }}
           releaseBody: |
-            - 某一天可以记一份共有短记，最多 6 张照片
-            - 本机命令 schedulemini 和配套 Agent Skill，与桌面应用共用同一份日程
-            - Windows 安装包可以编过：卸载段改为调用 un.ScheduleminiPathRemove
+            - 记录册按日期翻页，看双方的改动
+            - 本机命令 schedulemini 补上修改、删除、这一天、纪念日和倒数日
+            - 同步的长轮询不再带回房间内容；照片按内容哈希单独存放，对方已有的不再重传
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
@@ -163,9 +163,9 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ${{ steps.names.outputs.release_name }}
           releaseBody: |
-            - 某一天可以记一份共有短记，最多 6 张照片
-            - 本机命令 schedulemini 和配套 Agent Skill，与桌面应用共用同一份日程
-            - Windows 安装包可以编过：卸载段改为调用 un.ScheduleminiPathRemove
+            - 记录册按日期翻页，看双方的改动
+            - 本机命令 schedulemini 补上修改、删除、这一天、纪念日和倒数日
+            - 同步的长轮询不再带回房间内容；照片按内容哈希单独存放，对方已有的不再重传
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
