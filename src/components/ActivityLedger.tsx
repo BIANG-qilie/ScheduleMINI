@@ -52,9 +52,11 @@ function useReducedMotion(forced?: boolean) {
 function usePhotoThumbs(date: string | undefined, photos: LedgerPhoto[]) {
   const key = photos.map((photo) => photo.file).join("|");
   const [srcs, setSrcs] = useState<{ id: string; src: string }[]>([]);
+  const [settledKey, setSettledKey] = useState<string | null>(null);
   useEffect(() => {
     if (!date || photos.length === 0) {
       setSrcs([]);
+      setSettledKey(key);
       return;
     }
     let dead = false;
@@ -72,7 +74,10 @@ function usePhotoThumbs(date: string | undefined, photos: LedgerPhoto[]) {
           /* 读不到的照片只留文字 */
         }
       }
-      if (!dead) setSrcs(next);
+      if (!dead) {
+        setSrcs(next);
+        setSettledKey(key);
+      }
     })();
     return () => {
       dead = true;
@@ -81,7 +86,7 @@ function usePhotoThumbs(date: string | undefined, photos: LedgerPhoto[]) {
     // key 已覆盖照片名单
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date, key]);
-  return srcs;
+  return { thumbs: srcs, reading: photos.length > 0 && settledKey !== key };
 }
 
 function CardIcon({ kind, kicker }: { kind: LedgerCard["kind"]; kicker?: string }) {
@@ -101,8 +106,14 @@ function LedgerCardView({
   card: LedgerCard;
   onOpen: (target: ActivityTarget) => void;
 }) {
-  const thumbs = usePhotoThumbs(card.memoryDate, card.photos);
+  const { thumbs, reading } = usePhotoThumbs(card.memoryDate, card.photos);
   const photoIds = card.photos.map((photo) => photo.id).join(" ");
+  const photoNodes = card.photos.flatMap((photo) => {
+    const thumb = thumbs.find((item) => item.id === photo.id);
+    if (thumb) return [<img key={photo.id} src={thumb.src} alt="" />];
+    if (!reading) return [];
+    return [<span key={photo.id} className="ledger-thumb memory-pending" />];
+  });
   const body = (
     <>
       <span className={`ledger-mark ledger-mark-${card.kind}`} aria-hidden>
@@ -113,13 +124,7 @@ function LedgerCardView({
         {card.object ? <span className="ledger-object">{card.object}</span> : null}
         {card.quote ? <span className="ledger-quote">{card.quote}</span> : null}
         {card.chip ? <span className="ledger-chip">{card.chip}</span> : null}
-        {thumbs.length > 0 ? (
-          <span className="ledger-thumbs">
-            {thumbs.map((thumb) => (
-              <img key={thumb.id} src={thumb.src} alt="" />
-            ))}
-          </span>
-        ) : null}
+        {photoNodes.length > 0 ? <span className="ledger-thumbs">{photoNodes}</span> : null}
         <span className="ledger-meta">{card.meta}</span>
       </span>
     </>

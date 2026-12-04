@@ -197,7 +197,7 @@ export function AboutSection() {
   const { status, release, error, check } = useUpdateStore();
   const message =
     status === "checking"
-      ? "检查中…"
+      ? null
       : status === "latest"
         ? "已是最新版本"
         : status === "error"
@@ -215,9 +215,10 @@ export function AboutSection() {
           type="button"
           variant="outline"
           disabled={status === "checking"}
+          aria-busy={status === "checking" || undefined}
           onClick={() => void check({ manual: true })}
         >
-          检查更新
+          {status === "checking" ? "检查中…" : "检查更新"}
         </Button>
         {message && <span role="status">{message}</span>}
       </div>

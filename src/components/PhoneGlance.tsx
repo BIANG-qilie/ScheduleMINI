@@ -22,6 +22,7 @@ import { formatItemSubline } from "@/lib/schedule-style";
 import { lanePartnerItems, laneSelfItems } from "@/lib/sync/couple";
 import { useConfigStore } from "@/store/config-store";
 import { CoexistenceBar } from "@/components/CoexistenceBar";
+import { useSyncHint } from "@/lib/sync-hint";
 
 function upcomingWhen(ref: UpcomingRef, todayKey: string) {
   if (ref.dateKey === todayKey) return ref.item.start;
@@ -129,6 +130,7 @@ export function PhoneGlance({
   const items = useConfigStore((s) => s.config.items);
   const dayOverrides = useConfigStore((s) => s.config.dayOverrides);
   const syncStatus = useConfigStore((s) => s.syncStatus);
+  const syncHint = useSyncHint(useConfigStore((s) => s.syncingSince));
   const [now, setNow] = useState(() => new Date());
   const [holidayTick, setHolidayTick] = useState(0);
 
@@ -189,6 +191,11 @@ export function PhoneGlance({
             <em>{holiday.name}</em>
           ) : null}
         </p>
+        {syncHint ? (
+          <p role="status" className="now-sync">
+            同步中…
+          </p>
+        ) : null}
       </header>
 
       <div className={soloMode ? "ticket solo" : "ticket"}>

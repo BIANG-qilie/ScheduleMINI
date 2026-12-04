@@ -67,4 +67,28 @@ describe("这一天面板", () => {
     expect(screen.queryByRole("button", { name: "添加照片" })).toBeNull();
     expect(document.querySelectorAll(".day-memory-photo")).toHaveLength(6);
   });
+
+  it("添加中先占一格，按钮不能再点", () => {
+    render(
+      <DayMemoryPanel
+        dateKey="2026-09-17"
+        note=""
+        photos={[]}
+        lastYear={null}
+        error={null}
+        adding
+        pendingSlots={1}
+        onClose={vi.fn()}
+        onNote={vi.fn()}
+        onAdd={vi.fn()}
+        onDelete={vi.fn()}
+        onOpenDate={vi.fn()}
+        onSetDayOverride={vi.fn()}
+      />,
+    );
+    const add = screen.getByRole("button", { name: "添加中…" }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    expect(add.getAttribute("aria-busy")).toBe("true");
+    expect(document.querySelector("[data-photo-pending].memory-pending")).toBeTruthy();
+  });
 });

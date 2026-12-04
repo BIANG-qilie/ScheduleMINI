@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   CalendarRange,
@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { BootScreen } from "@/components/BootScreen";
 import { AboutSection } from "@/components/UpdatePrompt";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,6 +45,7 @@ import {
   toDatetimeLocalValue,
 } from "@/lib/call-backfill";
 import { markBootReady } from "@/lib/boot-native";
+import { useSyncHint } from "@/lib/sync-hint";
 
 const ScheduleEditor = lazy(() =>
   import("@/components/ScheduleEditor").then((m) => ({ default: m.ScheduleEditor })),
@@ -244,6 +246,7 @@ export function SettingsPage() {
     stopRoomSync,
     syncNow,
     syncStatus,
+    syncingSince,
     dayMemorySyncError,
     activitySyncWarning,
     exportConfig,
@@ -257,6 +260,9 @@ export function SettingsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [heartBurst, setHeartBurst] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [hold, setHold] = useState<null | "import" | "export" | "join" | "device">(null);
+  const holdRef = useRef(false);
+  const syncHint = useSyncHint(syncingSince);
   const [status, setStatus] = useState<string | null>(null);
   const [joinCode, setJoinCode] = useState("");
   const [deviceJoinCode, setDeviceJoinCode] = useState("");
@@ -738,38 +744,53 @@ export function SettingsPage() {
     }
   };
 
-  const handleImport = async () => {
+  const runHeld = async (
+    action: "import" | "export" | "join" | "device",
+    task: () => Promise<void>,
+  ) => {
+    if (holdRef.current) return;
+    holdRef.current = true;
+    setHold(action);
     setBusy(true);
-    setStatus(null);
     try {
-      const ok = await importConfig();
-      if (ok) {
-        setPrefsOpen(false);
-        setStatus("配置已导入并替换");
-        if (useConfigStore.getState().config.widgetVisible) {
-          await setWidgetVisible(true);
-        }
-      }
-    } catch (err) {
-      setPrefsOpen(false);
-      setStatus(
-        `导入失败：${err instanceof Error ? err.message : String(err)}`,
-      );
+      await task();
     } finally {
+      holdRef.current = false;
+      setHold(null);
       setBusy(false);
     }
   };
 
-  const handleExport = async () => {
-    setBusy(true);
-    try {
-      await exportConfig();
-      setStatus("配置已导出");
-    } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+  const handleImport = () => {
+    void runHeld("import", async () => {
+      setStatus(null);
+      try {
+        const ok = await importConfig();
+        if (ok) {
+          setPrefsOpen(false);
+          setStatus("配置已导入并替换");
+          if (useConfigStore.getState().config.widgetVisible) {
+            await setWidgetVisible(true);
+          }
+        }
+      } catch (err) {
+        setPrefsOpen(false);
+        setStatus(
+          `导入失败：${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    });
+  };
+
+  const handleExport = () => {
+    void runHeld("export", async () => {
+      try {
+        await exportConfig();
+        setStatus("配置已导出");
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : String(err));
+      }
+    });
   };
 
   const handleToggleWidget = async (visible: boolean) => {
@@ -787,13 +808,7 @@ export function SettingsPage() {
   };
 
   if (!hydrated || loading) {
-    return (
-      <div className="boot-screen" aria-busy="true">
-        <p className="kicker">双人日程</p>
-        <h1>{APP_DISPLAY_NAME}</h1>
-        <span aria-hidden />
-      </div>
-    );
+    return <BootScreen />;
   }
 
 
@@ -903,6 +918,11 @@ export function SettingsPage() {
           {activitySyncWarning ? (
             <p role="status" className="max-w-72 text-left text-xs leading-snug text-red-700">
               {activitySyncWarning}
+            </p>
+          ) : null}
+          {syncHint ? (
+            <p role="status" className="text-xs text-[var(--color-ink-muted)]">
+              同步中…
             </p>
           ) : null}
           {syncStatus?.startsWith("同步失败") ? (
@@ -1499,10 +1519,11 @@ export function SettingsPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={busy}
+                  disabled={busy || syncHint}
+                  aria-busy={syncHint || undefined}
                   onClick={() => void syncNow()}
                 >
-                  立即同步
+                  {syncHint ? "同步中…" : "立即同步"}
                 </Button>
               </div>
             ) : null}
@@ -1655,9 +1676,9 @@ export function SettingsPage() {
                         type="button"
                         variant="outline"
                         disabled={busy || !joinCode.trim()}
+                        aria-busy={hold === "join" || undefined}
                         onClick={() => {
-                          void (async () => {
-                            setBusy(true);
+                          void runHeld("join", async () => {
                             try {
                               await joinWithCode(joinCode);
                               setJoinCode("");
@@ -1668,13 +1689,11 @@ export function SettingsPage() {
                                   ? err.message
                                   : String(err),
                               );
-                            } finally {
-                              setBusy(false);
                             }
-                          })();
+                          });
                         }}
                       >
-                        加入
+                        {hold === "join" ? "加入中…" : "加入"}
                       </Button>
                     </div>
                   </div>
@@ -1754,9 +1773,9 @@ export function SettingsPage() {
                   size="sm"
                   className="shrink-0"
                   disabled={busy || !deviceJoinCode.trim()}
+                  aria-busy={hold === "device" || undefined}
                   onClick={() => {
-                    void (async () => {
-                      setBusy(true);
+                    void runHeld("device", async () => {
                       try {
                         await joinWithDeviceCode(deviceJoinCode);
                         setDeviceJoinCode("");
@@ -1765,13 +1784,11 @@ export function SettingsPage() {
                         setStatus(
                           err instanceof Error ? err.message : String(err),
                         );
-                      } finally {
-                        setBusy(false);
                       }
-                    })();
+                    });
                   }}
                 >
-                  在此设备接入
+                  {hold === "device" ? "接入中…" : "在此设备接入"}
                 </Button>
               </div>
             </div>
@@ -1985,19 +2002,21 @@ export function SettingsPage() {
                 type="button"
                 variant="outline"
                 disabled={busy}
+                aria-busy={hold === "export" || undefined}
                 onClick={() => void handleExport()}
               >
                 <Download className="h-4 w-4" />
-                导出 JSON
+                {hold === "export" ? "导出中…" : "导出 JSON"}
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 disabled={busy}
+                aria-busy={hold === "import" || undefined}
                 onClick={() => void handleImport()}
               >
                 <Upload className="h-4 w-4" />
-                导入 JSON
+                {hold === "import" ? "导入中…" : "导入 JSON"}
               </Button>
             </div>
             <AboutSection />

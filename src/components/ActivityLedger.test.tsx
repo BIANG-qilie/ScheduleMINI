@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActivityLedger } from "@/components/ActivityLedger";
-import { ACTIVITY_EMPTY, commitActivity, itemChangeDrafts } from "@/lib/activity";
+import { ACTIVITY_EMPTY, commitActivity, itemChangeDrafts, memoryChangeDrafts } from "@/lib/activity";
+import * as photoStore from "@/lib/day-memory-store";
 import type { ActivityEvent, ScheduleItem } from "@/lib/config";
 
 afterEach(() => {
@@ -52,6 +53,36 @@ function renderLedger(
 }
 
 describe("ActivityLedger", () => {
+  it("照片还没读出来时先占一格", () => {
+    const spy = vi.spyOn(photoStore, "readDayPhoto").mockImplementation(
+      () => new Promise(() => {}),
+    );
+    const memory = {
+      date: "2026-12-02",
+      note: "",
+      updatedAt: "2026-12-02T01:00:00.000Z",
+      photos: [{ id: "p1", file: "abcdefgh.jpg", mime: "image/jpeg" as const, bytes: 10 }],
+    };
+    const drafts = memoryChangeDrafts([], [memory], "member-self");
+    const events = commitActivity([], drafts, "2026-12-02T01:00:00.000Z", () => "photo-event");
+    render(
+      <ActivityLedger
+        events={events}
+        selfMemberId="member-self"
+        items={[]}
+        anniversaries={[]}
+        dayMemories={[memory]}
+        onOpen={vi.fn()}
+        now={now}
+        layout="desk"
+      />,
+    );
+    expect(document.querySelector(".ledger-thumb.memory-pending")).toBeTruthy();
+    expect(document.querySelector(".ledger-thumbs img")).toBeNull();
+    cleanup();
+    spy.mockRestore();
+  });
+
   it("升级后先是空的，落在今天这一页", () => {
     renderLedger([]);
     expect(screen.getByRole("heading", { name: "12月2日" })).toBeTruthy();

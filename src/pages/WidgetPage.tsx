@@ -34,6 +34,7 @@ import {
   TAG_WIDGET,
   formatItemSubline,
 } from "@/lib/schedule-style";
+import { BootScreen } from "@/components/BootScreen";
 import { CoexistenceBar } from "@/components/CoexistenceBar";
 import { DesktopMiniChrome } from "@/components/MiniMinimizeButton";
 import {
@@ -572,13 +573,7 @@ export function WidgetPage() {
     : 0;
 
   if (!hydrated || loading) {
-    return (
-      <div className="flex h-full items-center justify-center p-4">
-        <div className="w-full rounded-[26px] bg-[rgba(22,16,14,0.88)] px-4 py-6 text-center font-display text-base text-white/80">
-          加载中…
-        </div>
-      </div>
-    );
+    return <BootScreen />;
   }
 
   if (focusMode) {

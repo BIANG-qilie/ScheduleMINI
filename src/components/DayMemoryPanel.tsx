@@ -8,12 +8,14 @@ import {
   type DayMemory,
   type DayOverride,
 } from "@/lib/config";
+import { afterPaint } from "@/lib/after-paint";
 import {
   addPhotoBytes,
   fileToPhotoBytes,
   bytesToBlob,
+  pickDesktopPhotoPaths,
   readDayPhoto,
-  readDesktopPicks,
+  readOneDesktopPhoto,
   removeDayPhoto,
   useAndroidPicker,
 } from "@/lib/day-memory-store";
@@ -35,11 +37,13 @@ export function DayMemoryStrip({
   photoCount,
   photoSrcs,
   note,
+  reading,
   onOpen,
 }: {
   photoCount: number;
   photoSrcs: readonly string[];
   note: string;
+  reading?: boolean;
   onOpen: () => void;
 }) {
   if (photoCount <= 0) {
@@ -75,7 +79,10 @@ export function DayMemoryStrip({
           <img key={src} src={src} alt="" />
         ))}
         {Array.from({ length: pending }, (_, index) => (
-          <span key={index} className="day-memory-thumb" />
+          <span
+            key={index}
+            className={reading ? "day-memory-thumb memory-pending" : "day-memory-thumb"}
+          />
         ))}
       </span>
       {line ? <span className="day-memory-line">{line}</span> : null}
@@ -83,58 +90,85 @@ export function DayMemoryStrip({
   );
 }
 
-export function DayMemoryMark({ src }: { src?: string }) {
+export function DayMemoryMark({ src, reading }: { src?: string; reading?: boolean }) {
   return (
-    <span className="day-memory-mark" data-memory-mark="">
+    <span
+      className={!src && reading ? "day-memory-mark memory-pending" : "day-memory-mark"}
+      data-memory-mark=""
+    >
       {src ? <img src={src} alt="" /> : <span />}
     </span>
   );
 }
 
+const EMPTY_SRCS: Record<string, string[]> = {};
+const EMPTY_SETTLED: string[] = [];
+
 export function useDayMemoryThumbs(
   memories: readonly DayMemory[] | undefined,
   dates: readonly string[],
 ) {
-  const [srcs, setSrcs] = useState<Record<string, string[]>>({});
   const signature = (memories ?? [])
     .map((memory) => `${memory.date}:${memory.photos.map((photo) => photo.file).join(",")}`)
     .join("|");
   const dateKey = dates.join("|");
+  const key = `${signature}#${dateKey}`;
+  const [state, setState] = useState<{
+    key: string;
+    srcs: Record<string, string[]>;
+    settled: string[];
+  }>({ key: "", srcs: EMPTY_SRCS, settled: EMPTY_SETTLED });
+  const matched = state.key === key;
+  const srcs = matched ? state.srcs : EMPTY_SRCS;
+  const settled = matched ? state.settled : EMPTY_SETTLED;
   useEffect(() => {
     const list = memories ?? [];
-    if (!list.some((memory) => memory.photos.length > 0)) {
-      setSrcs({});
-      return;
-    }
+    const watched = dateKey.split("|").filter(Boolean);
     let cancelled = false;
     const created: string[] = [];
+    if (!watched.some((date) => (list.find((item) => item.date === date)?.photos.length ?? 0) > 0)) {
+      setState({ key, srcs: {}, settled: watched });
+      return;
+    }
     void (async () => {
-      const next: Record<string, string[]> = {};
-      for (const date of dateKey.split("|").filter(Boolean)) {
+      const srcs: Record<string, string[]> = {};
+      const settled: string[] = [];
+      for (const date of watched) {
         const memory = list.find((item) => item.date === date);
-        if (!memory?.photos.length) continue;
         const urls: string[] = [];
-        for (const photo of memory.photos) {
-          const bytes = await readDayPhoto(date, photo.file);
-          if (!bytes) continue;
-          const url = URL.createObjectURL(bytesToBlob(bytes, photo.mime));
-          created.push(url);
-          urls.push(url);
+        if (memory?.photos.length) {
+          for (const photo of memory.photos) {
+            const bytes = await readDayPhoto(date, photo.file);
+            if (cancelled) {
+              for (const url of created) URL.revokeObjectURL(url);
+              return;
+            }
+            if (!bytes) continue;
+            const url = URL.createObjectURL(bytesToBlob(bytes, photo.mime));
+            created.push(url);
+            urls.push(url);
+          }
         }
-        if (urls.length > 0) next[date] = urls;
+        if (urls.length > 0) srcs[date] = urls;
+        settled.push(date);
+        if (!cancelled) setState({ key, srcs: { ...srcs }, settled: [...settled] });
       }
-      if (cancelled) {
-        for (const url of created) URL.revokeObjectURL(url);
-        return;
-      }
-      setSrcs(next);
     })();
     return () => {
       cancelled = true;
       for (const url of created) URL.revokeObjectURL(url);
     };
-  }, [signature, dateKey, memories]);
-  return srcs;
+  }, [signature, dateKey, memories, key]);
+  const reading = useMemo(() => {
+    const next = new Set<string>();
+    for (const date of dateKey.split("|")) {
+      if (!date) continue;
+      const memory = (memories ?? []).find((item) => item.date === date);
+      if (memory && memory.photos.length > 0 && !settled.includes(date)) next.add(date);
+    }
+    return next;
+  }, [dateKey, memories, settled]);
+  return useMemo(() => ({ srcs, reading }), [srcs, reading]);
 }
 
 type PanelProps = {
@@ -144,6 +178,9 @@ type PanelProps = {
   photos: { id: string; src: string }[];
   lastYear: { date: string; note: string; src?: string } | null;
   error: string | null;
+  adding?: boolean;
+  pendingSlots?: number;
+  reading?: boolean;
   onClose: () => void;
   onNote: (note: string) => void;
   onAdd: () => void;
@@ -159,6 +196,9 @@ export function DayMemoryPanel({
   photos,
   lastYear,
   error,
+  adding = false,
+  pendingSlots = 0,
+  reading = false,
   onClose,
   onNote,
   onAdd,
@@ -216,13 +256,15 @@ export function DayMemoryPanel({
           onChange={(event) => setDraft(event.target.value)}
           onBlur={commit}
         />
-        {photos.length > 0 ? (
+        {photos.length > 0 || pendingSlots > 0 ? (
           <div className="day-memory-photos">
             {photos.map((photo, index) => (
               <button
                 key={photo.id}
                 type="button"
-                className="day-memory-photo"
+                className={
+                  photo.src || !reading ? "day-memory-photo" : "day-memory-photo memory-pending"
+                }
                 onClick={() => {
                   if (photo.src) setViewer(index);
                 }}
@@ -230,11 +272,24 @@ export function DayMemoryPanel({
                 {photo.src ? <img src={photo.src} alt="" /> : <span className="day-memory-thumb" />}
               </button>
             ))}
+            {Array.from({ length: pendingSlots }, (_, index) => (
+              <span
+                key={`pending-${index}`}
+                className="day-memory-photo memory-pending"
+                data-photo-pending=""
+              />
+            ))}
           </div>
         ) : null}
         {photos.length < DAY_MEMORY_PHOTO_LIMIT ? (
-          <button type="button" className="day-memory-add" onClick={onAdd}>
-            添加照片
+          <button
+            type="button"
+            className="day-memory-add"
+            onClick={onAdd}
+            disabled={adding}
+            aria-busy={adding || undefined}
+          >
+            {adding ? "添加中…" : "添加照片"}
           </button>
         ) : null}
         <div className="day-memory-actions">
@@ -338,6 +393,9 @@ export function DayMemoryController({
   const syncError = useConfigStore((state) => state.dayMemorySyncError);
   const [localError, setLocalError] = useState<string | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
+  const [adding, setAdding] = useState(false);
+  const [addingTarget, setAddingTarget] = useState(0);
+  const addingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const memory = memoryByDate(memories, dateKey);
   const previous = lastYearMemory(memories, dateKey);
@@ -352,7 +410,7 @@ export function DayMemoryController({
 
   useEffect(() => {
     const next: Record<string, string> = {};
-    for (const [date, srcs] of Object.entries(loaded)) {
+    for (const [date, srcs] of Object.entries(loaded.srcs)) {
       const row = memoryByDate(memories, date);
       row?.photos.forEach((photo, index) => {
         const src = srcs[index];
@@ -360,7 +418,7 @@ export function DayMemoryController({
       });
     }
     setUrls(next);
-  }, [loaded, memories]);
+  }, [loaded.srcs, memories]);
 
   const photos = (memory?.photos ?? []).map((photo) => ({
     id: photo.id,
@@ -409,22 +467,59 @@ export function DayMemoryController({
     }
     if (next !== memories) {
       const saved = await persist(next);
-      if (!saved) return;
+      if (!saved) return false;
     }
     setLocalError(errors[0] ?? null);
+    return errors.length === 0;
+  };
+
+  const have = memory?.photos.length ?? 0;
+  const pendingSlots = Math.max(0, addingTarget - have);
+
+  const ingest = async (
+    count: number,
+    load: () => Promise<{
+      prepared: { mime: "image/jpeg" | "image/png" | "image/webp"; bytes: Uint8Array }[];
+      errors: string[];
+    }>,
+  ) => {
+    const slots = Math.min(count, Math.max(0, DAY_MEMORY_PHOTO_LIMIT - have));
+    setAdding(true);
+    setAddingTarget(have + slots);
+    await afterPaint();
+    const { prepared, errors } = await load();
+    if (prepared.length > 0) await addPrepared(prepared);
+    if (errors[0]) setLocalError(errors[0]);
   };
 
   const onAdd = () => {
-    if ((memory?.photos.length ?? 0) >= DAY_MEMORY_PHOTO_LIMIT) return;
+    if (addingRef.current) return;
+    if (have >= DAY_MEMORY_PHOTO_LIMIT) return;
     if (isTauriRuntime() && !useAndroidPicker()) {
+      addingRef.current = true;
       void (async () => {
-        const picked = await readDesktopPicks();
-        if (!picked.ok) {
-          setLocalError(picked.error);
-          return;
+        try {
+          const picked = await pickDesktopPhotoPaths();
+          if (!picked.ok) {
+            setLocalError(picked.error);
+            return;
+          }
+          if (picked.paths.length === 0) return;
+          await ingest(picked.paths.length, async () => {
+            const prepared: { mime: "image/jpeg" | "image/png" | "image/webp"; bytes: Uint8Array }[] = [];
+            const errors: string[] = [];
+            for (const path of picked.paths) {
+              const one = await readOneDesktopPhoto(path);
+              if (!one.ok) errors.push(one.error);
+              else prepared.push({ mime: one.mime, bytes: one.bytes });
+            }
+            return { prepared, errors };
+          });
+        } finally {
+          addingRef.current = false;
+          setAdding(false);
+          setAddingTarget(0);
         }
-        if (picked.files.length === 0) return;
-        await addPrepared(picked.files);
       })();
       return;
     }
@@ -465,18 +560,27 @@ export function DayMemoryController({
         onChange={(event) => {
           const list = [...(event.target.files ?? [])];
           event.target.value = "";
+          if (list.length === 0 || addingRef.current) return;
+          addingRef.current = true;
           void (async () => {
-            const prepared: { mime: "image/jpeg" | "image/png" | "image/webp"; bytes: Uint8Array }[] = [];
-            const errors: string[] = [];
-            for (const file of list) {
-              try {
-                prepared.push(await fileToPhotoBytes(file));
-              } catch (caught) {
-                errors.push(caught instanceof Error ? caught.message : "这张照片没法放入");
-              }
+            try {
+              await ingest(list.length, async () => {
+                const prepared: { mime: "image/jpeg" | "image/png" | "image/webp"; bytes: Uint8Array }[] = [];
+                const errors: string[] = [];
+                for (const file of list) {
+                  try {
+                    prepared.push(await fileToPhotoBytes(file));
+                  } catch (caught) {
+                    errors.push(caught instanceof Error ? caught.message : "这张照片没法放入");
+                  }
+                }
+                return { prepared, errors };
+              });
+            } finally {
+              addingRef.current = false;
+              setAdding(false);
+              setAddingTarget(0);
             }
-            if (prepared.length > 0) await addPrepared(prepared);
-            if (errors[0]) setLocalError(errors[0]);
           })();
         }}
       />
@@ -491,6 +595,9 @@ export function DayMemoryController({
             : null
         }
         error={error}
+        adding={adding}
+        pendingSlots={pendingSlots}
+        reading={loaded.reading.has(dateKey)}
         onClose={onClose}
         onNote={onNote}
         onAdd={onAdd}

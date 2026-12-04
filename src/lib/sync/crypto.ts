@@ -1,9 +1,14 @@
 /** Invite-code key derivation + AES-GCM for couple schedule slices. */
 
-function bytesToBase64(bytes: Uint8Array) {
-  let s = "";
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s);
+/** 分块编码。逐字节拼接在大照片上会占住界面线程，密文格式不变。 */
+export function bytesToBase64(bytes: Uint8Array) {
+  const chunk = 0x2000;
+  const parts: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    const slice = bytes.subarray(offset, offset + chunk);
+    parts.push(String.fromCharCode.apply(null, slice as unknown as number[]));
+  }
+  return btoa(parts.join(""));
 }
 
 function base64ToBytes(b64: string) {

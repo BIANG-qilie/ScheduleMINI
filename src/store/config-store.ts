@@ -93,6 +93,8 @@ type ConfigState = {
   /** 磁盘读取已经结束（成功、超时或损坏）。同步要等它，避免用半份缓存去覆盖房间。 */
   diskSettled: boolean;
   syncStatus: string | null;
+  /** 「同步中…」开始的时间。其它状态是 null。顶栏提示按它算有没有超过大约 1 秒。 */
+  syncingSince: number | null;
   /** 短记可能已同步，但这句话说明照片没有。 */
   dayMemorySyncError: string | null;
   /** 日程同步成功，但对方切片没有带上记录册。 */
@@ -221,6 +223,16 @@ function rememberedActivity(config: AppConfig, drafts: ActivityDraft[], at: stri
   return commitActivity(config.activity, drafts, at);
 }
 
+function syncPatch(syncStatus: string | null) {
+  const syncing = syncStatus === "同步中…";
+  return {
+    syncStatus,
+    syncingSince: syncing
+      ? (useConfigStore.getState().syncingSince ?? Date.now())
+      : null,
+  };
+}
+
 function enqueueConfigWrite<T>(task: () => Promise<T>): Promise<T> {
   const run = configWrite.then(task, task);
   configWrite = run.then(
@@ -235,10 +247,10 @@ async function runSyncOnce(): Promise<boolean> {
   const set = useConfigStore.setState;
   const code = config.couple.inviteCode;
   if (!code) {
-    set({ syncStatus: null, activitySyncWarning: null });
+    set({ ...syncPatch(null), activitySyncWarning: null });
     return true;
   }
-  set({ syncStatus: "同步中…" });
+  set(syncPatch("同步中…"));
 
   const result = await syncRoomOnce({
     inviteCode: code,
@@ -340,15 +352,17 @@ async function runSyncOnce(): Promise<boolean> {
   const memoryNotice = result.memoryErrors.filter((line) => line.trim()).join("；");
   set({ dayMemorySyncError: memoryNotice || null });
   if (result.error) {
-    set({ syncStatus: `同步失败：${result.error}` });
+    set(syncPatch(`同步失败：${result.error}`));
     return false;
   }
   set({
-    syncStatus: result.partnerOnline
-      ? `已同步 · 与「${partnerFacingName(result.couple)}」互知`
-      : result.selfSliceMerged
-        ? "已同步 · 多端"
-        : "已同步 · 等待对方加入",
+    ...syncPatch(
+      result.partnerOnline
+        ? `已同步 · 与「${partnerFacingName(result.couple)}」互知`
+        : result.selfSliceMerged
+          ? "已同步 · 多端"
+          : "已同步 · 等待对方加入",
+    ),
     activitySyncWarning: result.activityMissing ? ACTIVITY_SYNC_MISSING : null,
   });
   return true;
@@ -393,6 +407,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   hydrated: cachedAtLaunch != null,
   diskSettled: false,
   syncStatus: null,
+  syncingSince: null,
   dayMemorySyncError: null,
   activitySyncWarning: null,
 
@@ -1046,7 +1061,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         addressForMeAt: "",
       },
     });
-    set({ syncStatus: "已解除对方配对" });
+    set(syncPatch("已解除对方配对"));
   },
 
   stopRoomSync: async () => {
@@ -1060,7 +1075,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         pairedAt: null,
       },
     });
-    set({ syncStatus: "已停止同步" });
+    set(syncPatch("已停止同步"));
   },
 
   saveDayMemories: async (dayMemories) => {

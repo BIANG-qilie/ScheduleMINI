@@ -155,18 +155,108 @@ async function downscale(file: Blob): Promise<Uint8Array> {
   throw new Error("这张照片太大");
 }
 
-/** 选图得到的字节。不保留原路径。已经够小的 jpg / png / webp 原样拷贝。 */
-export async function fileToPhotoBytes(file: Blob & { type?: string }) {
-  const mime = file.type ?? "";
+const WORKER_DOWN = "photo-worker-unavailable";
+
+type FitResult = { mime: "image/jpeg"; bytes: Uint8Array };
+
+let photoWorker: Worker | null = null;
+let photoWorkerSeq = 0;
+const photoWorkerWaiters = new Map<
+  number,
+  { resolve: (value: FitResult) => void; reject: (error: Error) => void }
+>();
+
+function canUsePhotoWorker() {
+  return (
+    typeof Worker === "function" &&
+    typeof OffscreenCanvas === "function" &&
+    typeof createImageBitmap === "function"
+  );
+}
+
+function rejectPhotoWaiters(error: Error) {
+  for (const waiter of photoWorkerWaiters.values()) waiter.reject(error);
+  photoWorkerWaiters.clear();
+}
+
+function photoFitWorker() {
+  if (photoWorker) return photoWorker;
+  const worker = new Worker(new URL("./photo-fit.worker.ts", import.meta.url), {
+    type: "module",
+  });
+  worker.onmessage = (event: MessageEvent<
+    | { id: number; ok: true; mime: "image/jpeg"; bytes: ArrayBuffer }
+    | { id: number; ok: false; error: string }
+  >) => {
+    const waiter = photoWorkerWaiters.get(event.data.id);
+    if (!waiter) return;
+    photoWorkerWaiters.delete(event.data.id);
+    if (event.data.ok) {
+      waiter.resolve({ mime: "image/jpeg", bytes: new Uint8Array(event.data.bytes) });
+      return;
+    }
+    waiter.reject(new Error(event.data.error));
+  };
+  worker.onerror = () => {
+    photoWorker = null;
+    rejectPhotoWaiters(new Error(WORKER_DOWN));
+  };
+  photoWorker = worker;
+  return worker;
+}
+
+function fitInWorker(bytes: Uint8Array, mime: string) {
+  const id = ++photoWorkerSeq;
+  const copy = bytes.slice();
+  const buffer = copy.buffer;
+  return new Promise<FitResult>((resolve, reject) => {
+    let worker: Worker;
+    try {
+      worker = photoFitWorker();
+    } catch {
+      reject(new Error(WORKER_DOWN));
+      return;
+    }
+    photoWorkerWaiters.set(id, { resolve, reject });
+    try {
+      worker.postMessage({ id, mime, bytes: buffer }, [buffer]);
+    } catch {
+      photoWorkerWaiters.delete(id);
+      reject(new Error(WORKER_DOWN));
+    }
+  });
+}
+
+async function fitPhotoBytes(bytes: Uint8Array, mime: string): Promise<FitResult> {
+  if (canUsePhotoWorker()) {
+    try {
+      return await fitInWorker(bytes, mime);
+    } catch (error) {
+      // 压完仍超过单张上限时，主线程再压一次也过不了，而且会卡住动画。
+      if (error instanceof Error && error.message === "这张照片太大") throw error;
+    }
+  }
+  return {
+    mime: "image/jpeg",
+    bytes: await downscale(bytesToBlob(bytes, mime || "application/octet-stream")),
+  };
+}
+
+/** 已经够小的 jpg / png / webp 原样留下。更大的在界面线程之外缩放、转成 jpeg。 */
+export async function bytesToPhotoBytes(bytes: Uint8Array, mime: string) {
   if (
     isDayMemoryMime(mime) &&
-    file.size > 0 &&
-    file.size <= DAY_MEMORY_PHOTO_MAX_BYTES
+    bytes.byteLength > 0 &&
+    bytes.byteLength <= DAY_MEMORY_PHOTO_MAX_BYTES
   ) {
-    return { mime, bytes: await blobToBytes(file) };
+    return { mime, bytes: bytes.slice() };
   }
-  const bytes = await downscale(file);
-  return { mime: "image/jpeg" as const, bytes };
+  return fitPhotoBytes(bytes, mime);
+}
+
+/** 选图得到的字节。不保留原路径。已经够小的 jpg / png / webp 原样拷贝。 */
+export async function fileToPhotoBytes(file: Blob & { type?: string }) {
+  return bytesToPhotoBytes(await blobToBytes(file), file.type ?? "");
 }
 
 function mimeFromName(name: string): DayMemoryMime | null {
@@ -178,11 +268,11 @@ function mimeFromName(name: string): DayMemoryMime | null {
 }
 
 /**
- * 桌面用系统文件选择。读完即丢路径，只把字节拷进应用目录。
- * 选不中或读失败时把原因交回去，不静默跳过。
+ * 只打开系统选择框。选完再读，调用方可以先占一格。
+ * 选不中时把原因交回去，不静默跳过。
  */
-export async function readDesktopPicks(): Promise<
-  { ok: true; files: { mime: DayMemoryMime; bytes: Uint8Array }[] } | { ok: false; error: string } | { ok: true; files: [] }
+export async function pickDesktopPhotoPaths(): Promise<
+  { ok: true; paths: string[] } | { ok: false; error: string }
 > {
   let picked: string | string[] | null;
   try {
@@ -193,20 +283,39 @@ export async function readDesktopPicks(): Promise<
   } catch {
     return { ok: false, error: "照片没有读出来" };
   }
-  if (!picked) return { ok: true, files: [] };
-  const paths = Array.isArray(picked) ? picked : [picked];
+  if (!picked) return { ok: true, paths: [] };
+  return { ok: true, paths: Array.isArray(picked) ? picked : [picked] };
+}
+
+export async function readOneDesktopPhoto(path: string): Promise<
+  { ok: true; mime: DayMemoryMime; bytes: Uint8Array } | { ok: false; error: string }
+> {
+  const mime = mimeFromName(path);
+  if (!mime) return { ok: false, error: "这张照片没法放入" };
+  try {
+    const raw = await readFile(path);
+    return { ok: true, ...(await bytesToPhotoBytes(raw, mime)) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "照片没有读出来";
+    return { ok: false, error: message };
+  }
+}
+
+/**
+ * 桌面用系统文件选择。读完即丢路径，只把字节拷进应用目录。
+ * 选不中或读失败时把原因交回去，不静默跳过。
+ */
+export async function readDesktopPicks(): Promise<
+  { ok: true; files: { mime: DayMemoryMime; bytes: Uint8Array }[] } | { ok: false; error: string } | { ok: true; files: [] }
+> {
+  const picked = await pickDesktopPhotoPaths();
+  if (!picked.ok) return picked;
+  if (picked.paths.length === 0) return { ok: true, files: [] };
   const files: { mime: DayMemoryMime; bytes: Uint8Array }[] = [];
-  for (const path of paths) {
-    const mime = mimeFromName(path);
-    if (!mime) return { ok: false, error: "这张照片没法放入" };
-    try {
-      const raw = await readFile(path);
-      const prepared = await fileToPhotoBytes(bytesToBlob(raw, mime));
-      files.push(prepared);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "照片没有读出来";
-      return { ok: false, error: message };
-    }
+  for (const path of picked.paths) {
+    const one = await readOneDesktopPhoto(path);
+    if (!one.ok) return one;
+    files.push({ mime: one.mime, bytes: one.bytes });
   }
   return { ok: true, files };
 }

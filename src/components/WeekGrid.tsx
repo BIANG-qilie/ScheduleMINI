@@ -67,6 +67,7 @@ import {
   replayCapsuleInset,
   type ReplayRect,
 } from "@/lib/replay-chip";
+import { shortCapsuleCardWidth, shortCapsuleShowsTime } from "@/lib/short-capsule";
 import { cn } from "@/lib/utils";
 
 const DAY_PX = 52;
@@ -243,10 +244,11 @@ export function WeekGrid({
       columnOn(shiftDateKey(start, i)),
     );
   }, [weekStartKey, columns.length, phoneSpan.before, phoneSpan.after]);
-  const memorySrcs = useDayMemoryThumbs(
+  const memoryThumbs = useDayMemoryThumbs(
     dayMemories,
     (dayLayout ? phoneDays : columns).map((col) => col.dateKey),
   );
+  const memorySrcs = memoryThumbs.srcs;
   const openDay = (
     dateKey: string,
     event: { clientX: number; clientY: number; stopPropagation: () => void; preventDefault?: () => void },
@@ -696,17 +698,29 @@ export function WeekGrid({
                     const timeLabel = spanned
                       ? formatItemSpan(item)
                       : `${item.start}–${item.end}`;
-                    const inlineTime = !roomy && share >= 140;
+                    const spanRatio = slot.span / Math.max(1, slot.columnCount);
+                    const reserveLeft = overlappedCardIds.has(id)
+                      ? REPLAY_OVERLAP_RESERVE_PX
+                      : replayInset;
+                    // 短胶囊不在 button 上做 flex。部分 WebView 拉不满子项，空位还在也会被判成放不下。
+                    const inlineTime =
+                      !roomy &&
+                      shortCapsuleShowsTime(
+                        shortCapsuleCardWidth(share, reserveLeft, 0, spanRatio),
+                        itemDisplayTitle(item),
+                        timeLabel,
+                      );
                     nodes.push(
                       <button
                         key={`${item.id}-${col.dateKey}-${startMin}`}
                         type="button"
                         data-block="card"
                         data-item-id={item.id}
+                        data-inline-time={inlineTime ? "1" : "0"}
                         title={itemHoverText(item)}
                         className={cn(
-                          "grid-card absolute overflow-hidden rounded-lg border bg-[var(--color-surface)] text-left text-[var(--color-ink)] hover:z-30",
-                          roomy ? "px-2.5 py-1.5" : "flex items-center px-2 py-1",
+                          "grid-card absolute block overflow-hidden rounded-lg border bg-[var(--color-surface)] text-left text-[var(--color-ink)] hover:z-30",
+                          roomy ? "px-2.5 py-1.5" : "px-2 py-1",
                           capsuleDashClass(once || courseSwap),
                           selectedIds?.has(item.id) &&
                             "ring-2 ring-[var(--color-ink)] ring-offset-1",
@@ -728,7 +742,7 @@ export function WeekGrid({
                         <div
                           className={cn(
                             "flex min-w-0 gap-1.5 overflow-hidden",
-                            roomy ? "h-full items-start" : "w-full items-center",
+                            roomy ? "h-full items-start" : "h-full w-full items-center",
                           )}
                         >
                           <span
@@ -743,13 +757,14 @@ export function WeekGrid({
                           <div
                             className={cn(
                               "min-w-0",
-                              inlineTime && "flex flex-1 items-center gap-2",
+                              !roomy && "flex flex-1 items-center",
+                              inlineTime && "gap-2",
                             )}
                           >
                             <p
                               className={cn(
                                 "font-medium tracking-tight",
-                                inlineTime && "min-w-0 flex-1",
+                                !roomy && "min-w-0 flex-1",
                                 height >= 72
                                   ? "line-clamp-2 text-[13px] leading-snug"
                                   : "truncate text-[12.5px] leading-none",
@@ -1164,6 +1179,7 @@ export function WeekGrid({
                     photoCount={memory?.photos.length ?? 0}
                     photoSrcs={memorySrcs[col.dateKey] ?? []}
                     note={memory?.note ?? ""}
+                    reading={memoryThumbs.reading.has(col.dateKey)}
                     onOpen={() => onOpenDay?.(col.dateKey)}
                   />
                   </div>
@@ -1277,7 +1293,10 @@ export function WeekGrid({
                   <div className="day-anniversary-name">{anniversaryName}</div>
                 ) : null}
                 {memory && memory.photos.length > 0 ? (
-                  <DayMemoryMark src={markSrc} />
+                  <DayMemoryMark
+                    src={markSrc}
+                    reading={!markSrc && memoryThumbs.reading.has(col.dateKey)}
+                  />
                 ) : null}
               </button>
             );
