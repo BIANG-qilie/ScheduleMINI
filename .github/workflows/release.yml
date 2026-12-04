@@ -33,9 +33,12 @@ jobs:
             exit 0
           fi
           printf '%s\n' \
-            '- 记录册按日期翻页，看双方的改动' \
-            '- 本机命令 schedulemini 补上修改、删除、这一天、纪念日和倒数日' \
-            '- 同步的长轮询不再带回房间内容；照片按内容哈希单独存放，对方已有的不再重传' \
+            '- 周视图一行放不下标题和时段时，短日程只显示标题' \
+            '- 悬浮窗启动时的等待，和主窗口用同一条细条' \
+            '- 同步进行中会有不挡住课表的提示' \
+            '- 导入、导出、加入邀请、检查更新时，按钮会显示进行中' \
+            '- 添加照片时先出现进行中和占位，处理照片时界面不再顿住' \
+            '- 尝试让cli真的可用' \
             > /tmp/release-notes.md
           gh release create "$TAG" \
             --title "小日程 v${VERSION}" \
@@ -118,9 +121,12 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ${{ steps.names.outputs.release_name }}
           releaseBody: |
-            - 记录册按日期翻页，看双方的改动
-            - 本机命令 schedulemini 补上修改、删除、这一天、纪念日和倒数日
-            - 同步的长轮询不再带回房间内容；照片按内容哈希单独存放，对方已有的不再重传
+            - 周视图一行放不下标题和时段时，短日程只显示标题
+            - 悬浮窗启动时的等待，和主窗口用同一条细条
+            - 同步进行中会有不挡住课表的提示
+            - 导入、导出、加入邀请、检查更新时，按钮会显示进行中
+            - 添加照片时先出现进行中和占位，处理照片时界面不再顿住
+            - 尝试让cli真的可用
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
@@ -163,9 +169,12 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ${{ steps.names.outputs.release_name }}
           releaseBody: |
-            - 记录册按日期翻页，看双方的改动
-            - 本机命令 schedulemini 补上修改、删除、这一天、纪念日和倒数日
-            - 同步的长轮询不再带回房间内容；照片按内容哈希单独存放，对方已有的不再重传
+            - 周视图一行放不下标题和时段时，短日程只显示标题
+            - 悬浮窗启动时的等待，和主窗口用同一条细条
+            - 同步进行中会有不挡住课表的提示
+            - 导入、导出、加入邀请、检查更新时，按钮会显示进行中
+            - 添加照片时先出现进行中和占位，处理照片时界面不再顿住
+            - 尝试让cli真的可用
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
