@@ -720,7 +720,8 @@ export function WeekGrid({
                         title={itemHoverText(item)}
                         className={cn(
                           "grid-card absolute block overflow-hidden rounded-lg border bg-[var(--color-surface)] text-left text-[var(--color-ink)] hover:z-30",
-                          roomy ? "px-2.5 py-1.5" : "px-2 py-1",
+                          // 矮卡片不留上下内边距。20 分钟约 16px，上下各 4px 会把 12.5px 的字裁成一条。
+                          roomy ? "px-2.5 py-1.5" : "px-2 py-0",
                           capsuleDashClass(once || courseSwap),
                           selectedIds?.has(item.id) &&
                             "ring-2 ring-[var(--color-ink)] ring-offset-1",
