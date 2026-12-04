@@ -1,5 +1,5 @@
 ; 安装后把 schedulemini.exe 所在目录放进当前用户 PATH，并复制 Skill。
-; 资源在 $INSTDIR\resources\cli\schedulemini.exe
+; schedulemini.exe 装在 $INSTDIR\cli\schedulemini.exe
 ; 以及 $INSTDIR\resources\skills\schedulemini\SKILL.md
 
 !macro NSIS_HOOK_POSTINSTALL
@@ -10,7 +10,7 @@
   CopyFiles /SILENT "$INSTDIR\resources\skills\schedulemini\SKILL.md" "$R1\.claude\skills\schedulemini\SKILL.md"
 
   ReadRegStr $0 HKCU "Environment" "Path"
-  StrCpy $1 "$INSTDIR\resources\cli"
+  StrCpy $1 "$INSTDIR\cli"
   Push "$0;"
   Push "$1;"
   Call ScheduleminiPathHas
@@ -31,7 +31,7 @@
   ReadRegStr $0 HKCU "Environment" "Path"
   StrCmp $0 "" schedulemini_remove_done
   Push $0
-  Push "$INSTDIR\resources\cli"
+  Push "$INSTDIR\cli"
   ; 卸载段里的 Call 只能调用 un. 开头的函数。
   Call un.ScheduleminiPathRemove
   Pop $0

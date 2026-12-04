@@ -1,32 +1,12 @@
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { decode as decodeJpeg, encode as encodeJpegBytes } from "jpeg-js";
+import { PNG } from "pngjs";
 import {
   DAY_MEMORY_PHOTO_MAX_BYTES,
   type DayMemoryMime,
 } from "@/lib/day-memory-limits";
 
-const require = createRequire(import.meta.url);
-
 type Rgba = { data: Uint8Array; width: number; height: number };
-
-type JpegModule = {
-  decode: (
-    buffer: Buffer,
-    options?: { useTArray?: boolean; formatAsRGBA?: boolean; maxMemoryUsageInMB?: number },
-  ) => { data: Uint8Array; width: number; height: number };
-  encode: (
-    image: { data: Uint8Array | Buffer; width: number; height: number },
-    quality: number,
-  ) => { data: Uint8Array | Buffer };
-};
-
-type PngModule = {
-  PNG: {
-    sync: {
-      read: (buffer: Buffer) => { width: number; height: number; data: Buffer };
-    };
-  };
-};
 
 export function sniffMime(bytes: Uint8Array): DayMemoryMime | null {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
@@ -76,8 +56,7 @@ function scaleRgba(image: Rgba, maxEdge: number): Rgba {
 }
 
 function encodeJpeg(image: Rgba, quality: number) {
-  const jpeg = require("jpeg-js") as JpegModule;
-  const encoded = jpeg.encode(
+  const encoded = encodeJpegBytes(
     { data: image.data, width: image.width, height: image.height },
     quality,
   );
@@ -86,12 +65,10 @@ function encodeJpeg(image: Rgba, quality: number) {
 
 function decodeImage(bytes: Buffer, mime: DayMemoryMime): Rgba {
   if (mime === "image/png") {
-    const { PNG } = require("pngjs") as PngModule;
     const png = PNG.sync.read(bytes);
     return { data: new Uint8Array(png.data), width: png.width, height: png.height };
   }
-  const jpeg = require("jpeg-js") as JpegModule;
-  const decoded = jpeg.decode(bytes, {
+  const decoded = decodeJpeg(bytes, {
     useTArray: true,
     formatAsRGBA: true,
     maxMemoryUsageInMB: 256,
