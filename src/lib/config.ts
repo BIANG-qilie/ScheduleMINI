@@ -1004,6 +1004,11 @@ export type OverlapBlock = {
   end: number;
   /** 底带：不占列 */
   band?: boolean;
+  /**
+   * 分列次序：开始和时长都相同时，自己留在更左、更不容易被收进 +N。
+   * 缺省与自己同级，避免旧数据没有归属时打乱原有次序。
+   */
+  owner?: ItemOwner;
 };
 
 export type OverlapCardSlot = {
@@ -1030,11 +1035,22 @@ export type OverlapLayout = {
   hiddenIds: string[];
 };
 
-function sortOverlapBlocks<T extends { id: string; start: number; end: number }>(
-  blocks: T[],
-) {
+function blockDuration(block: { start: number; end: number }) {
+  return block.end - block.start;
+}
+
+/** 自己先于对方和共同。没写归属时与自己同级。 */
+function ownerPackRank(owner?: ItemOwner) {
+  return owner === "partner" || owner === "shared" ? 1 : 0;
+}
+
+function sortOverlapBlocks<T extends OverlapBlock>(blocks: T[]) {
   return [...blocks].sort(
-    (a, b) => a.start - b.start || a.end - b.end || a.id.localeCompare(b.id),
+    (a, b) =>
+      a.start - b.start ||
+      blockDuration(b) - blockDuration(a) ||
+      ownerPackRank(a.owner) - ownerPackRank(b.owner) ||
+      a.id.localeCompare(b.id),
   );
 }
 
@@ -1095,11 +1111,28 @@ function rangesOverlap(
 }
 
 /**
+ * 淡底只留给独自占着这段时间的块。
+ * 与任何其他块相交（含起止完全相同）就改成前景胶囊，交给分列和 +N。
+ * 过夜、多小时但这段里没有别的卡片时，仍保持淡底。
+ */
+export function applySoloWash<T extends OverlapBlock>(blocks: T[]): T[] {
+  return blocks.map((block) => {
+    if (!block.band) return block;
+    const conflict = blocks.some(
+      (other) => other.id !== block.id && rangesOverlap(block, other),
+    );
+    return conflict ? { ...block, band: false } : block;
+  });
+}
+
+/**
  * 前景卡片：分簇、贪心分列，再向右伸到下一张挡住的列。
+ * 簇内次序：开始、时长从长到短、自己优先、再按 id。
  * 列宽放不下最小宽度时，只留前 k−1 张，其余收成一颗 +N。
  * 同一重叠时段只出一颗，即使被收起的几项彼此不再相交。
  * +N 浮在右上角，不占列，留下的卡片仍向右铺满。
  * 未给列宽时不折叠。
+ * 这里仍尊重传入的 band。相交的长条要先经 applySoloWash。
  */
 export function computeOverlapLayout(
   blocks: OverlapBlock[],

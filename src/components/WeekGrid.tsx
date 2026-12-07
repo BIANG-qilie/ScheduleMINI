@@ -17,6 +17,7 @@ import {
   clockToCycleMinutes,
   columnCycleRanges,
   compareTime,
+  applySoloWash,
   computeOverlapLayout,
   DAY_MIN_CARD_PX,
   formatDateKey,
@@ -503,19 +504,22 @@ export function WeekGrid({
                       .map((entry) => `${entry.item.id}@${entry.startMin}`),
                   );
                   const layout = computeOverlapLayout(
-                    placed
-                      .filter(
-                        (entry) =>
-                          !replayShortIds.has(
-                            `${entry.item.id}@${entry.startMin}`,
-                          ),
-                      )
-                      .map((entry) => ({
-                        id: `${entry.item.id}@${entry.startMin}`,
-                        start: entry.startMin,
-                        end: entry.endMin,
-                        band: bandFor(entry),
-                      })),
+                    applySoloWash(
+                      placed
+                        .filter(
+                          (entry) =>
+                            !replayShortIds.has(
+                              `${entry.item.id}@${entry.startMin}`,
+                            ),
+                        )
+                        .map((entry) => ({
+                          id: `${entry.item.id}@${entry.startMin}`,
+                          start: entry.startMin,
+                          end: entry.endMin,
+                          band: bandFor(entry),
+                          owner: itemOwner(entry.item),
+                        })),
+                    ),
                     laneForLayout > 0
                       ? { laneWidth: laneForLayout, minCardWidth }
                       : undefined,
