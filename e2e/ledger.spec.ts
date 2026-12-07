@@ -32,6 +32,52 @@ test.describe("记录册", () => {
     await expect(page.getByText("今天", { exact: true })).toBeVisible();
     await expect(page.getByText("更早")).toHaveCount(0);
     await expect(page.locator(".ledger-spread")).toBeVisible();
+    await expect(page.locator(".ledger-under")).toHaveCount(0);
+    const heights = await page.locator(".ledger-spread .ledger-page").evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().height),
+    );
+    expect(heights).toHaveLength(2);
+    expect(Math.abs(heights[0] - heights[1])).toBeLessThan(1);
+  });
+
+  test("电脑上往前和往后翻都没有缩小的底页", async ({ page }) => {
+    await seed(page, (config, self) => {
+      config.activity = ["2026-11-30", "2026-12-01", "2026-12-02"].map((day, index) => ({
+        id: `day-${index}`,
+        at: `${day}T02:00:00.000Z`,
+        memberId: self,
+        type: "item.create",
+        title: `第${index + 1}页`,
+        refs: [`item-${index}`],
+      }));
+    });
+    await page.getByRole("button", { name: "记录册", exact: true }).click();
+    const measure = async () => {
+      await expect(page.locator(".ledger-under")).toHaveCount(0);
+      await expect(page.locator("[data-ledger-leaf]")).toHaveCount(0);
+      const heights = await page.locator(".ledger-spread .ledger-page").evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().height),
+      );
+      expect(heights).toHaveLength(2);
+      expect(Math.abs(heights[0] - heights[1])).toBeLessThan(1);
+    };
+    await measure();
+    const body = page.locator(".ledger-spread .ledger-page-body").last();
+    const box = await body.boundingBox();
+    expect(box).toBeTruthy();
+    if (box) {
+      await page.mouse.move(box.x + box.width / 2, box.y + 40);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2, box.y + 180, { steps: 4 });
+      await measure();
+      await page.mouse.move(box.x + box.width / 2, box.y + 20, { steps: 4 });
+      await measure();
+      await page.mouse.up();
+    }
+    await page.getByRole("button", { name: "更早" }).click();
+    await measure();
+    await page.getByRole("button", { name: "今天" }).click();
+    await measure();
   });
 
   test("手机是上边装订的一页", async ({ page }) => {
@@ -174,6 +220,23 @@ test.describe("记录册", () => {
       document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientY: 520, pointerId: 7 }));
     });
     await expect(page.locator(".ledger-rest-quiet")).toHaveCount(1);
+    const boxes = await page.evaluate(() => {
+      const box = (selector: string) => {
+        const rect = document.querySelector(selector)?.getBoundingClientRect();
+        if (!rect) return null;
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      };
+      return {
+        rest: box(".ledger-rest .ledger-page"),
+        under: box(".ledger-under .ledger-page"),
+      };
+    });
+    expect(boxes.rest).toBeTruthy();
+    expect(boxes.under).toBeTruthy();
+    expect(Math.abs((boxes.rest?.width ?? 0) - (boxes.under?.width ?? 0))).toBeLessThan(1);
+    expect(Math.abs((boxes.rest?.height ?? 0) - (boxes.under?.height ?? 0))).toBeLessThan(1);
+    expect(Math.abs((boxes.rest?.x ?? 0) - (boxes.under?.x ?? 0))).toBeLessThan(1);
+    expect(Math.abs((boxes.rest?.y ?? 0) - (boxes.under?.y ?? 0))).toBeLessThan(1);
     const mid = await page.locator("[data-ledger-leaf]").evaluate((el) => (el as HTMLElement).style.transform);
     expect(mid).toMatch(/rotateX\(/);
     expect(mid).not.toMatch(/rotateX\(\s*-/);
@@ -198,6 +261,59 @@ test.describe("记录册", () => {
     );
     await page.evaluate(() => {
       document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientY: 280, pointerId: 7 }));
+    });
+  });
+
+  test("往回翻时底页和静止页一样大", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seed(page, (config, self) => {
+      config.activity = [
+        {
+          id: "old-day",
+          at: "2026-12-01T02:00:00.000Z",
+          memberId: self,
+          type: "item.create",
+          title: "昨天的课",
+          refs: ["item-old"],
+        },
+        {
+          id: "new-day",
+          at: "2026-12-02T02:00:00.000Z",
+          memberId: self,
+          type: "item.create",
+          title: "今天的课",
+          refs: ["item-new"],
+        },
+      ];
+    });
+    await page.getByRole("button", { name: "记录册", exact: true }).click();
+    await page.getByRole("button", { name: "翻到12月1日" }).click();
+    await expect(page.getByRole("heading", { name: "12月1日" })).toBeVisible();
+    await expect(page.locator("[data-ledger-leaf]")).toHaveCount(0);
+    await page.evaluate(() => {
+      document.querySelector(".ledger-phone .ledger-page-body")?.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, clientY: 400, pointerId: 8 }),
+      );
+      document.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientY: 560, pointerId: 8 }));
+    });
+    await expect(page.locator(".ledger-rest-quiet")).toHaveCount(1);
+    const boxes = await page.evaluate(() => {
+      const box = (selector: string) => {
+        const rect = document.querySelector(selector)?.getBoundingClientRect();
+        if (!rect) return null;
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      };
+      return { rest: box(".ledger-rest .ledger-page"), under: box(".ledger-under .ledger-page") };
+    });
+    expect(boxes.under).toBeTruthy();
+    expect(Math.abs((boxes.rest?.width ?? 0) - (boxes.under?.width ?? 0))).toBeLessThan(1);
+    expect(Math.abs((boxes.rest?.height ?? 0) - (boxes.under?.height ?? 0))).toBeLessThan(1);
+    expect(Math.abs((boxes.rest?.x ?? 0) - (boxes.under?.x ?? 0))).toBeLessThan(1);
+    expect(Math.abs((boxes.rest?.y ?? 0) - (boxes.under?.y ?? 0))).toBeLessThan(1);
+    const leaf = page.locator("[data-ledger-leaf]");
+    await expect(leaf).toHaveAttribute("data-flip", "on");
+    await page.evaluate(() => {
+      document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientY: 560, pointerId: 8 }));
     });
   });
 });

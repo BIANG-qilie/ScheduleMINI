@@ -220,7 +220,7 @@ async function openWeek(page: Page, range: string) {
     await page.getByRole("button", { name: "周", exact: true }).click();
   }
   const label = page.locator("p.font-mono").filter({ hasText: "–" }).first();
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 16; i++) {
     if ((await label.textContent())?.includes(range)) return;
     await page.getByRole("button", { name: "上一周" }).click();
   }

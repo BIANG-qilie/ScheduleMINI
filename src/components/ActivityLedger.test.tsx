@@ -260,6 +260,9 @@ describe("ActivityLedger", () => {
     const leaf = document.querySelector<HTMLElement>("[data-ledger-leaf]");
     expect(leaf?.dataset.flip).toBe("on");
     expect(leaf?.textContent).toContain("最新一页");
+    expect(document.querySelector(".ledger-tilt [data-ledger-leaf]")).toBeTruthy();
+    expect(document.querySelector(".ledger-tilt .ledger-under")).toBeNull();
+    expect(document.querySelector(".ledger-under .ledger-page")).toBeTruthy();
     expect(document.querySelector(".ledger-under")?.textContent).toContain("最早一页");
     expect(document.querySelector(".ledger-under")?.textContent).not.toContain("中间一页");
     const back = document.querySelector(".ledger-face-back");

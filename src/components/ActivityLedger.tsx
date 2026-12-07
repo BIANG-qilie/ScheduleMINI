@@ -580,31 +580,33 @@ export function ActivityLedger({
       </div>
       {turn && shown ? (
         <div className="ledger-stage">
-          <div className="ledger-under">
+          <div className="ledger-under" data-curl="under">
             <div
               className="ledger-under-shade"
               style={{ opacity: Math.sin((angle * Math.PI) / 180) * 0.45 }}
             />
             <Sheet page={underPage} onOpen={onOpen} scrolling={false} />
           </div>
-          <div
-            className={cn(
-              "ledger-leaf",
-              turn.animate && (leafNewer ? "ledger-leaf-on" : "ledger-leaf-off"),
-            )}
-            data-ledger-leaf=""
-            data-flip={leafNewer ? "on" : "off"}
-            style={{
-              transformOrigin: "50% 0",
-              transform: turn.animate ? undefined : `rotateX(${upwardFlipAngle(angle / 180)}deg)`,
-            }}
-          >
-            <PaperFaces
-              page={leafPage}
-              onOpen={onOpen}
-              opacity={faceOpacity}
-              fade={turn.animate ? (leafNewer ? "on" : "off") : null}
-            />
+          <div className="ledger-tilt">
+            <div
+              className={cn(
+                "ledger-leaf",
+                turn.animate && (leafNewer ? "ledger-leaf-on" : "ledger-leaf-off"),
+              )}
+              data-ledger-leaf=""
+              data-flip={leafNewer ? "on" : "off"}
+              style={{
+                transformOrigin: "50% 0",
+                transform: turn.animate ? undefined : `rotateX(${upwardFlipAngle(angle / 180)}deg)`,
+              }}
+            >
+              <PaperFaces
+                page={leafPage}
+                onOpen={onOpen}
+                opacity={faceOpacity}
+                fade={turn.animate ? (leafNewer ? "on" : "off") : null}
+              />
+            </div>
           </div>
         </div>
       ) : null}
