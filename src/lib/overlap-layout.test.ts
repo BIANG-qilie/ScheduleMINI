@@ -4,6 +4,7 @@ import {
   WEEK_MIN_CARD_PX,
   applySoloWash,
   columnCycleRanges,
+  overlapPreviewWindow,
   computeOverlapLayout,
   isOverlapBand,
   itemSpanMinutes,
@@ -91,9 +92,9 @@ describe("computeOverlapLayout +N", () => {
   ];
 
   it("shows the first k-1 cards and a +N pill on a narrow week column", () => {
-    expect(WEEK_MIN_CARD_PX).toBe(64);
+    expect(WEEK_MIN_CARD_PX).toBe(84);
     const layout = computeOverlapLayout(afternoon, {
-      laneWidth: 224,
+      laneWidth: WEEK_MIN_CARD_PX * 3,
       minCardWidth: WEEK_MIN_CARD_PX,
     });
     expect([...layout.cards.keys()]).toEqual(["math", "piano"]);
@@ -110,6 +111,17 @@ describe("computeOverlapLayout +N", () => {
     expect(layout.pills).toHaveLength(1);
     expect(layout.pills[0]?.hiddenIds).toEqual(["meet", "science"]);
     expect(layout.hiddenIds).toEqual(["meet", "science"]);
+  });
+
+  it("overflows a week cell that used to fit four 64px columns", () => {
+    const layout = computeOverlapLayout(afternoon, {
+      laneWidth: 64 * 4,
+      minCardWidth: WEEK_MIN_CARD_PX,
+    });
+    expect(layout.pills).toHaveLength(1);
+    for (const slot of layout.cards.values()) {
+      expect(slot.columnCount).toBeLessThanOrEqual(2);
+    }
   });
 
   it("keeps a readable card on the phone and folds the rest into +N", () => {
@@ -454,7 +466,7 @@ describe("2026-12-07 afternoon", () => {
   it("keeps two minimum-width columns and folds the rest into +N", () => {
     const layout = laidOut(WEEK_MIN_CARD_PX * 3);
     expect(layout.bands).toEqual([]);
-    expect(WEEK_MIN_CARD_PX).toBe(64);
+    expect(WEEK_MIN_CARD_PX).toBe(84);
     for (const slot of layout.cards.values()) {
       expect(slot.columnCount).toBeLessThanOrEqual(2);
     }
@@ -464,5 +476,25 @@ describe("2026-12-07 afternoon", () => {
     expect(layout.cards.has("leet")).toBe(true);
     expect(layout.cards.get("sci5")?.column).not.toBe(layout.cards.get("leet")?.column);
     expect(layout.pills[0]?.hiddenIds).toEqual(expect.arrayContaining(["tian", "sci2"]));
+  });
+
+  it("pulls already-visible siblings into the overflow window", () => {
+    const layout = laidOut(WEEK_MIN_CARD_PX * 2);
+    const hidden = layout.pills[0]?.hiddenIds ?? [];
+    expect(hidden).toEqual(expect.arrayContaining(["leet", "tian", "sci2"]));
+    expect(hidden).not.toContain("cursor");
+    const preview = overlapPreviewWindow(
+      afternoon.map((item) => ({
+        id: item.id,
+        start: item.start,
+        end: item.end,
+      })),
+      hidden,
+    );
+    expect(preview.ids).toEqual(
+      expect.arrayContaining(["sci5", "leet", "cursor", "tian", "sci2"]),
+    );
+    expect(preview.start).toBe(at(14, 20));
+    expect(preview.end).toBe(at(17, 30));
   });
 });

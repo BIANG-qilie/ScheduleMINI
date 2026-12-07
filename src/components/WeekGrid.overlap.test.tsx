@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WeekGrid } from "@/components/WeekGrid";
-import { defaultCouple, type ScheduleItem } from "@/lib/config";
+import { WEEK_MIN_CARD_PX, defaultCouple, type ScheduleItem } from "@/lib/config";
 
 afterEach(() => {
   cleanup();
@@ -156,8 +156,32 @@ describe("2026-12-07 周视图重叠", () => {
     expect(lane.querySelector("[data-block='pill']")).toBeNull();
   });
 
+  it("原先能塞进四列 64px 的周格改成两列，+N 预览带上已显示的相邻项", () => {
+    const lane = renderMonday(64 * 4);
+    const cards = [...lane.querySelectorAll<HTMLElement>("[data-block='card']")];
+    expect(cards.length).toBeGreaterThan(0);
+    for (const card of cards) {
+      expect(card.style.width).toContain("50%");
+      expect(card.style.width).not.toContain("25%");
+    }
+    const pill = lane.querySelector<HTMLButtonElement>("[data-block='pill']");
+    expect(pill).toBeTruthy();
+    expect(Number(pill!.textContent?.replace("+", ""))).toBeGreaterThanOrEqual(2);
+    fireEvent.click(pill!);
+    const menu = document.querySelector("[data-overflow-preview]");
+    expect(menu?.textContent).toContain("续费 Cursor 和服务器");
+    expect(menu?.textContent).toContain("与田皓博会议");
+    expect(menu?.textContent).toContain("15:12–17:30");
+    const renew = menu?.querySelector<HTMLElement>("[data-item-id='cursor'] [data-overflow-bar]");
+    const tian = menu?.querySelector<HTMLElement>("[data-item-id='tian'] [data-overflow-bar]");
+    expect(renew && tian).toBeTruthy();
+    expect(renew!.style.left).toBe(tian!.style.left);
+    expect(renew!.style.width).toBe(tian!.style.width);
+    expect(menu?.textContent).not.toContain("这个时段还有");
+  });
+
   it("只够两列时并排两张胶囊，其余进 +N", () => {
-    const lane = renderMonday(64 * 3);
+    const lane = renderMonday(WEEK_MIN_CARD_PX * 3);
     const sci5 = block(lane, "sci5", "card");
     const leet = block(lane, "leet", "card");
     const renew = block(lane, "cursor", "card");
@@ -180,7 +204,14 @@ describe("2026-12-07 周视图重叠", () => {
     fireEvent.click(pill!);
     const menu = document.querySelector(".overlap-menu");
     expect(menu?.textContent).toContain("与田皓博会议");
+    expect(menu?.textContent).toContain("续费 Cursor 和服务器");
     expect(menu?.textContent).toContain("科学2 · 六年级1");
     expect(menu?.textContent).toContain("15:20–16:00");
+    expect(menu?.textContent).toContain("15:12–17:30");
+    const renewBar = menu?.querySelector<HTMLElement>("[data-item-id='cursor'] [data-overflow-bar]");
+    const tianBar = menu?.querySelector<HTMLElement>("[data-item-id='tian'] [data-overflow-bar]");
+    expect(renewBar && tianBar).toBeTruthy();
+    expect(renewBar!.style.left).toBe(tianBar!.style.left);
+    expect(renewBar!.style.width).toBe(tianBar!.style.width);
   });
 });

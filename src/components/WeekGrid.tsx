@@ -33,6 +33,7 @@ import {
   itemDisplayTitle,
   itemOwner,
   isOverlapBand,
+  overlapPreviewWindow,
   itemRecurrence,
   itemSpanMinutes,
   itemTag,
@@ -133,7 +134,14 @@ type GridMenu =
   | {
       kind: "overflow";
       dateKey: string;
-      entries: { item: ScheduleItem; time: string }[];
+      startMin: number;
+      endMin: number;
+      entries: {
+        item: ScheduleItem;
+        time: string;
+        startMin: number;
+        endMin: number;
+      }[];
       x: number;
       y: number;
     };
@@ -306,9 +314,7 @@ export function WeekGrid({
     pressTimer.current = null;
   };
 
-  const placeMenu = (x: number, y: number) => {
-    const width = 220;
-    const height = 220;
+  const placeMenu = (x: number, y: number, width = 220, height = 220) => {
     return {
       x: Math.max(8, Math.min(x, window.innerWidth - width)),
       y: Math.max(8, Math.min(y, window.innerHeight - height)),
@@ -954,17 +960,52 @@ export function WeekGrid({
                         }}
                         onClick={(e) => {
                           e.stopPropagation();
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const pos = placeMenu(rect.left, rect.bottom + 4);
-                          setMenu({
-                            kind: "overflow",
-                            dateKey: col.dateKey,
-                            entries: hidden.map((entry) => ({
+                          const candidates = placed.filter(
+                            (entry) =>
+                              !replayShortIds.has(
+                                `${entry.item.id}@${entry.startMin}`,
+                              ),
+                          );
+                          const preview = overlapPreviewWindow(
+                            candidates.map((entry) => ({
+                              id: `${entry.item.id}@${entry.startMin}`,
+                              start: entry.startMin,
+                              end: entry.endMin,
+                            })),
+                            pill.hiddenIds,
+                          );
+                          const entries = candidates
+                            .filter((entry) =>
+                              preview.ids.includes(
+                                `${entry.item.id}@${entry.startMin}`,
+                              ),
+                            )
+                            .map((entry) => ({
                               item: entry.item,
+                              startMin: entry.startMin,
+                              endMin: entry.endMin,
                               time: entry.spanned
                                 ? formatItemSpan(entry.item)
                                 : `${entry.item.start}–${entry.item.end}`,
-                            })),
+                            }))
+                            .sort(
+                              (a, b) =>
+                                a.startMin - b.startMin ||
+                                b.endMin -
+                                  b.startMin -
+                                  (a.endMin - a.startMin) ||
+                                (itemOwner(a.item) === "self" ? 0 : 1) -
+                                  (itemOwner(b.item) === "self" ? 0 : 1) ||
+                                a.item.id.localeCompare(b.item.id),
+                            );
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const pos = placeMenu(rect.left, rect.bottom + 4, 360, 320);
+                          setMenu({
+                            kind: "overflow",
+                            dateKey: col.dateKey,
+                            startMin: preview.start,
+                            endMin: preview.end,
+                            entries,
                             ...pos,
                           });
                         }}
@@ -1351,28 +1392,42 @@ export function WeekGrid({
           onClick={(e) => e.stopPropagation()}
         >
           {menu.kind === "overflow" ? (
-            <div className="max-h-80 min-w-[248px] overflow-auto">
-              <p className="border-b border-[var(--color-line)] px-3.5 py-2.5 text-[12px] leading-none text-[var(--color-ink-muted)]">
-                这个时段还有 {menu.entries.length} 项
+            <div
+              data-overflow-preview=""
+              className="max-h-80 w-[22rem] overflow-auto"
+            >
+              <p className="border-b border-[var(--color-line)] px-3.5 py-2.5 font-mono text-[12px] leading-none tabular-nums text-[var(--color-ink-muted)]">
+                {minutesToClock(gridStartHour, menu.startMin)}–
+                {minutesToClock(gridStartHour, menu.endMin)}
               </p>
               {menu.entries.map((entry) => {
                 const color = ownerColor(entry.item, couple);
+                const span = Math.max(1, menu.endMin - menu.startMin);
+                const barLeft = ((entry.startMin - menu.startMin) / span) * 100;
+                const barWidth = ((entry.endMin - entry.startMin) / span) * 100;
                 return (
                   <button
-                    key={entry.item.id}
+                    key={`${entry.item.id}@${entry.startMin}`}
                     type="button"
-                    className="flex min-h-11 w-full items-center gap-2.5 px-3.5 py-2 text-left transition-colors duration-150 hover:bg-[var(--color-accent-soft)]"
+                    data-item-id={entry.item.id}
+                    className="grid w-full grid-cols-[7rem_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 py-2 text-left transition-colors duration-150 hover:bg-[var(--color-accent-soft)]"
                     onClick={() => {
                       onEditItem(entry.item, menu.dateKey);
                       setMenu(null);
                     }}
                   >
-                    <span
-                      className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: color }}
-                      aria-label={ownerLabel(entry.item, couple)}
-                    />
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-snug">
+                    <span className="relative h-2 rounded-full bg-[var(--color-line)]/50">
+                      <span
+                        data-overflow-bar=""
+                        className="absolute inset-y-0 rounded-full"
+                        style={{
+                          left: `${barLeft}%`,
+                          width: `${barWidth}%`,
+                          backgroundColor: color,
+                        }}
+                      />
+                    </span>
+                    <span className="min-w-0 truncate text-[13px] font-medium leading-snug">
                       {itemDisplayTitle(entry.item)}
                     </span>
                     <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--color-ink-muted)]">

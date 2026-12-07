@@ -957,8 +957,12 @@ export function buildCoexistenceSharedItemFields(finished: CoexistenceFinished) 
 
 /** 底带阈值：时长达到此时长的块不占列。[拟定] */
 export const OVERLAP_BAND_MIN_MINUTES = 4 * 60;
-/** 周视图一列里卡片的最小宽度。[拟定] */
-export const WEEK_MIN_CARD_PX = 64;
+/**
+ * 周视图卡片的最小宽度。
+ * 1080p 铺满时一周格大约 260px。84px 一格只够三格，
+ * 重叠时留一格给 +N，画出大约 130px 的两列。
+ */
+export const WEEK_MIN_CARD_PX = 84;
 /**
  * 手机日列里卡片的最小宽度。
  * 约 120px，一条里放得下两张可读标题；再挤就收成 +N，不再四张并排截断。
@@ -1108,6 +1112,45 @@ function rangesOverlap(
   b: { start: number; end: number },
 ) {
   return a.start < b.end && b.start < a.end;
+}
+
+/**
+ * +N 预览的时间窗：从被收起的块开始，把相交的卡片（含已经画在格子里的）都收进来。
+ */
+export function overlapPreviewWindow<T extends { id: string; start: number; end: number }>(
+  blocks: T[],
+  hiddenIds: readonly string[],
+) {
+  const hidden = new Set(hiddenIds);
+  let start = Infinity;
+  let end = -Infinity;
+  for (const block of blocks) {
+    if (!hidden.has(block.id)) continue;
+    start = Math.min(start, block.start);
+    end = Math.max(end, block.end);
+  }
+  const ids: string[] = [];
+  if (!Number.isFinite(start)) return { start: 0, end: 0, ids };
+  const taken = new Set<string>();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const block of blocks) {
+      if (taken.has(block.id)) continue;
+      if (!(block.start < end && start < block.end)) continue;
+      taken.add(block.id);
+      ids.push(block.id);
+      if (block.start < start) {
+        start = block.start;
+        grew = true;
+      }
+      if (block.end > end) {
+        end = block.end;
+        grew = true;
+      }
+    }
+  }
+  return { start, end, ids };
 }
 
 /**
