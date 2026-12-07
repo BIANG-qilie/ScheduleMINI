@@ -1171,7 +1171,7 @@ export function applySoloWash<T extends OverlapBlock>(blocks: T[]): T[] {
 /**
  * 前景卡片：分簇、贪心分列，再向右伸到下一张挡住的列。
  * 簇内次序：开始、时长从长到短、自己优先、再按 id。
- * 列宽放不下最小宽度时，只留前 k−1 张，其余收成一颗 +N。
+ * 列宽放不下最小宽度时，只留前 k−1 列，至少留一列，其余收成一颗 +N。
  * 同一重叠时段只出一颗，即使被收起的几项彼此不再相交。
  * +N 浮在右上角，不占列，留下的卡片仍向右铺满。
  * 未给列宽时不折叠。
@@ -1193,7 +1193,7 @@ export function computeOverlapLayout(
     const unlimited = assignOverlapColumns(group, Number.POSITIVE_INFINITY);
     const overflow = unlimited.usedColumns > limit;
     const packed = overflow
-      ? assignOverlapColumns(group, Math.max(0, limit - 1))
+      ? assignOverlapColumns(group, Math.max(1, limit - 1))
       : unlimited;
     const columnCount = Math.max(1, packed.usedColumns);
     if (packed.hidden.length) {

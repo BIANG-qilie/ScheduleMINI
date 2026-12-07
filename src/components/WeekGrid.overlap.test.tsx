@@ -214,4 +214,16 @@ describe("2026-12-07 周视图重叠", () => {
     expect(renewBar!.style.left).toBe(tianBar!.style.left);
     expect(renewBar!.style.width).toBe(tianBar!.style.width);
   });
+
+  it("窄到只够一列时仍留一张铺满的卡片和 +N", () => {
+    const lane = renderMonday(WEEK_MIN_CARD_PX);
+    const cards = [...lane.querySelectorAll<HTMLElement>("[data-block='card']")];
+    expect(cards.length).toBeGreaterThan(0);
+    for (const card of cards) {
+      expect(card.style.width).toContain("100%");
+    }
+    const pill = lane.querySelector("[data-block='pill']");
+    expect(pill?.textContent).toMatch(/^\+[1-9]/);
+    expect(block(lane, "sci5", "card")).toBeTruthy();
+  });
 });

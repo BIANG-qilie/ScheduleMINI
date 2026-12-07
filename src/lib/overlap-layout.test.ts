@@ -163,17 +163,23 @@ describe("computeOverlapLayout +N", () => {
     expect(layout.pills[0]?.hiddenIds).toEqual(["grocery", "snack", "dishes"]);
   });
 
-  it("collapses to a single +N when only one minimum slot fits", () => {
+  it("keeps one full-width card plus +N when only one minimum slot fits", () => {
     const layout = computeOverlapLayout(
       [
-        { id: "a", start: 0, end: 60 },
         { id: "b", start: 0, end: 60 },
+        { id: "a", start: 0, end: 60 },
       ],
-      { laneWidth: 50, minCardWidth: WEEK_MIN_CARD_PX },
+      { laneWidth: WEEK_MIN_CARD_PX, minCardWidth: WEEK_MIN_CARD_PX },
     );
-    expect(layout.cards.size).toBe(0);
-    expect(layout.pills[0]?.hiddenIds).toEqual(["a", "b"]);
-    expect(layout.pills[0]).toMatchObject({ column: 0, columnCount: 1 });
+    expect([...layout.cards.keys()]).toEqual(["a"]);
+    expect(layout.cards.get("a")).toEqual({
+      column: 0,
+      span: 1,
+      columnCount: 1,
+    });
+    expect(layout.pills).toHaveLength(1);
+    expect(layout.pills[0]?.hiddenIds).toEqual(["b"]);
+    expect(layout.cards.size).toBeGreaterThan(0);
   });
 });
 
@@ -476,6 +482,17 @@ describe("2026-12-07 afternoon", () => {
     expect(layout.cards.has("leet")).toBe(true);
     expect(layout.cards.get("sci5")?.column).not.toBe(layout.cards.get("leet")?.column);
     expect(layout.pills[0]?.hiddenIds).toEqual(expect.arrayContaining(["tian", "sci2"]));
+  });
+
+  it("keeps a card when the week cell fits only one minimum width", () => {
+    const layout = laidOut(WEEK_MIN_CARD_PX);
+    expect(layout.cards.size).toBeGreaterThan(0);
+    expect(layout.pills).toHaveLength(1);
+    expect(layout.pills[0]?.hiddenIds.length).toBeGreaterThan(0);
+    for (const slot of layout.cards.values()) {
+      expect(slot).toMatchObject({ column: 0, span: 1, columnCount: 1 });
+    }
+    expect(layout.cards.has("sci5")).toBe(true);
   });
 
   it("pulls already-visible siblings into the overflow window", () => {
