@@ -111,6 +111,12 @@ import {
 import { useNarrow } from "@/lib/use-narrow";
 import { ToolsPages, type ToolsRoute } from "@/components/ToolsPages";
 import { ActivityLedger } from "@/components/ActivityLedger";
+import { WeeklyReportStory } from "@/components/WeeklyReportStory";
+import { startWeeklyReportLoop, listenForWeeklyReportOpen } from "@/lib/weekly-report-notify";
+import {
+  takeWeeklyReportOpenRequest,
+  WEEKLY_REPORT_OPEN_KEY,
+} from "@/lib/weekly-report-state";
 import {
   activityReadCursor,
   markActivityRead,
@@ -290,6 +296,12 @@ export function SettingsPage() {
   const [activitySeen, setActivitySeen] = useState(0);
   const [toolsRoute, setToolsRoute] = useState<ToolsRoute>({ name: "hub" });
   const [memoryDate, setMemoryDate] = useState<string | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportWeekId, setReportWeekId] = useState<string | null>(null);
+  const openReport = (weekId: string | null = null) => {
+    setReportWeekId(weekId);
+    setReportOpen(true);
+  };
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsVisible = narrow ? phoneTab === "tools" : toolsOpen;
   const listVisible = toolsVisible && toolsRoute.name === "list";
@@ -410,6 +422,7 @@ export function SettingsPage() {
     const start = () => {
       if (cancelled) return;
       stops.push(startReminderLoop(() => useConfigStore.getState().config));
+      stops.push(startWeeklyReportLoop(() => useConfigStore.getState().config));
       stops.push(startCoupleSyncLoop(() => useConfigStore.getState().config));
     };
     const ric =
@@ -422,6 +435,34 @@ export function SettingsPage() {
       if (ric) window.cancelIdleCallback(handle);
       else window.clearTimeout(handle);
       for (const stop of stops) stop();
+    };
+  }, [diskSettled]);
+
+  useEffect(() => {
+    if (!diskSettled) return;
+    let stop = () => {};
+    let dead = false;
+    const open = (weekId: string) => {
+      if (dead) return;
+      setReportWeekId(weekId);
+      setReportOpen(true);
+    };
+    void listenForWeeklyReportOpen(open).then((unlisten) => {
+      if (dead) unlisten();
+      else stop = unlisten;
+    });
+    const pending = takeWeeklyReportOpenRequest();
+    if (pending) open(pending);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== WEEKLY_REPORT_OPEN_KEY) return;
+      const weekId = takeWeeklyReportOpenRequest();
+      if (weekId) open(weekId);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      dead = true;
+      stop();
+      window.removeEventListener("storage", onStorage);
     };
   }, [diskSettled]);
 
@@ -817,6 +858,7 @@ export function SettingsPage() {
       {narrow ? (
         <header className={cn("phone-top", phoneTab === "tools" && "phone-top-stack")}>
           <h1>{APP_DISPLAY_NAME}</h1>
+          <div className="flex items-center gap-3">
           {phoneTab === "tools" ? null : (
           <p>
             {phoneTab === "now"
@@ -828,6 +870,10 @@ export function SettingsPage() {
                 : `共 ${sortedItems.length} 条`}
           </p>
           )}
+          <button type="button" className="report-entry" onClick={() => openReport(null)}>
+            本周
+          </button>
+          </div>
         </header>
       ) : null}
       {!narrow ? (
@@ -910,6 +956,9 @@ export function SettingsPage() {
               ) : null}
             </button>
           </div>
+          <Button type="button" variant="outline" size="sm" onClick={() => openReport(null)}>
+            本周
+          </Button>
           {dayMemorySyncError ? (
             <p role="status" className="max-w-72 text-left text-xs leading-snug text-red-700">
               {dayMemorySyncError}
@@ -2208,6 +2257,14 @@ export function SettingsPage() {
           />
         </Suspense>
       </Dialog>
+      {reportOpen ? (
+        <WeeklyReportStory
+          key={reportWeekId ?? "preview"}
+          config={config}
+          weekId={reportWeekId}
+          onClose={() => setReportOpen(false)}
+        />
+      ) : null}
       {memoryDate ? (
         <DayMemoryController
           dateKey={memoryDate}

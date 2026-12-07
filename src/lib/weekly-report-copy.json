@@ -1,0 +1,1100 @@
+{
+  "cover": {
+    "name": "封面",
+    "note": "一屏大字：产品名 / 主标题 / 日期行。辅文案可空。",
+    "count": 32,
+    "groups": [
+      {
+        "title": "G1 常规定调",
+        "when": "每周默认可用",
+        "items": [
+          {
+            "main": "我们的一周",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "我们刚走过的七天",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "这一周的样子",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "写给彼此的一周",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "两人的七天",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "我们的七天小结",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "上周留给我们的痕迹",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "这一周，已写完",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          }
+        ]
+      },
+      {
+        "title": "G2 带共同时长气息",
+        "when": "sharedHours > 0",
+        "items": [
+          {
+            "main": "一起过的那几天",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "有彼此的一周",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "并肩走过的七天",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "同一屋檐下的一周",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "我们都在的七天",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "灯光重叠的一周",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          }
+        ]
+      },
+      {
+        "title": "G3 共同为 0 的温暖底板",
+        "when": "sharedHours = 0；仍温暖，不提缺席",
+        "items": [
+          {
+            "main": "各自亮着的一周",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "两盏灯都还在的七天",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "我们各自的七天",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "这一周的灯火",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "安静走过的七天",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          }
+        ]
+      },
+      {
+        "title": "G4 时长偏多",
+        "when": "totalHours 偏高（如 ≥40）",
+        "items": [
+          {
+            "main": "排得满满的一周",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "很充实的七天",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "日程很密的一周",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "忙里也有彼此的七天",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          }
+        ]
+      },
+      {
+        "title": "G5 时长偏少",
+        "when": "totalHours 偏低（如 <20）；仍肯定",
+        "items": [
+          {
+            "main": "轻轻走过的一周",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "节奏放慢的七天",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "留白也不少的一周",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "慢一点的七天",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          }
+        ]
+      },
+      {
+        "title": "G6 口吻变化",
+        "when": "轮换去重用",
+        "items": [
+          {
+            "main": "翻开这一周",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "看看我们怎么过的",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "七天，一张纸",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "本周报告 · 回顾",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          },
+          {
+            "main": "我们的周记",
+            "sub": "{weekStart} — {weekEnd}",
+            "brand": "小日程"
+          }
+        ]
+      }
+    ]
+  },
+  "tone": {
+    "name": "定调",
+    "note": "主句定情绪；辅句落到标签或相处感。",
+    "count": 40,
+    "groups": [
+      {
+        "title": "G1 共同充足",
+        "when": "sharedHours 充足（如 ≥8 或占比高）",
+        "items": [
+          {
+            "main": "这一周，一起过了 {sharedApprox}。",
+            "sub": "通话、娱乐，把你们放在同一张桌子边。"
+          },
+          {
+            "main": "这一周，你们有 {sharedApprox} 是一起的。",
+            "sub": "那些小时，把日子往中间收了一收。"
+          },
+          {
+            "main": "共同的 {sharedApprox}，是这一周最稳的部分。",
+            "sub": "你们没有各走各的。"
+          },
+          {
+            "main": "这一周，中间那块时间是满的。",
+            "sub": "大约 {sharedHours} 小时，落在同一些事上。"
+          },
+          {
+            "main": "一起的时间够用这一周记得住。",
+            "sub": "{tags} 占了大半。"
+          },
+          {
+            "main": "这一周，你们经常在同一条线上。",
+            "sub": "共同大约 {sharedHours} 小时。"
+          },
+          {
+            "main": "七天里，有一块是两个人的。",
+            "sub": "大约 {sharedApprox}，不算短。"
+          },
+          {
+            "main": "这一周过完了，中间是亮的。",
+            "sub": "一起的部分写得很清楚。"
+          }
+        ]
+      },
+      {
+        "title": "G2 共同有但不多",
+        "when": "0 < sharedHours < 阈值（如 8）",
+        "items": [
+          {
+            "main": "这一周，也有几段是一起的。",
+            "sub": "不多，但写进了同一本周记。"
+          },
+          {
+            "main": "共同的时间不算长，却是实的。",
+            "sub": "大约 {sharedHours} 小时。"
+          },
+          {
+            "main": "这一周，你们还是碰到了几次。",
+            "sub": "那些碰头，把七天连了起来。"
+          },
+          {
+            "main": "一起的小时数不大，气味还在。",
+            "sub": "{tags} 里能看见彼此。"
+          },
+          {
+            "main": "这一周有几处重叠。",
+            "sub": "重叠处，就是共同的 {sharedHours} 小时。"
+          },
+          {
+            "main": "七天里，留下几段并肩。",
+            "sub": "短，但真的发生过。"
+          },
+          {
+            "main": "共同的部分轻轻占了一席。",
+            "sub": "够这一周回想。"
+          },
+          {
+            "main": "这一周，不是各过各的。",
+            "sub": "中间仍有 {sharedApprox}。"
+          }
+        ]
+      },
+      {
+        "title": "G3 共同为 0 · 温暖底板",
+        "when": "sharedHours = 0；禁止缺席/约事",
+        "items": [
+          {
+            "main": "这一周，两盏灯各自亮着。",
+            "sub": "日程写在同一本里，也就够了。"
+          },
+          {
+            "main": "这一周，你们各走各的节奏。",
+            "sub": "两个人的一周，仍然并排放着。"
+          },
+          {
+            "main": "没有叠在一起的小时，也有各自的光。",
+            "sub": "翻开，还能看见两边的日子。"
+          },
+          {
+            "main": "这一周，更像两道平行的线。",
+            "sub": "线都在，纸也在。"
+          },
+          {
+            "main": "各自的安排填满了七天。",
+            "sub": "同一本小日程，装得下两边。"
+          },
+          {
+            "main": "这一周偏各自，却不散。",
+            "sub": "两栏都有字，就还是我们的周。"
+          },
+          {
+            "main": "灯火分开亮，屋子还是一间。",
+            "sub": "回顾这一周，也温和。"
+          },
+          {
+            "main": "这一周没有叠影，仍有温度。",
+            "sub": "因为两边都还写着。"
+          }
+        ]
+      },
+      {
+        "title": "G4 标签主导 · 通话",
+        "when": "tags 含通话或通话时长占比高",
+        "items": [
+          {
+            "main": "这一周，声音把你们连得很近。",
+            "sub": "通话占了共同里很大一块。"
+          },
+          {
+            "main": "好多段共同，是从开口开始的。",
+            "sub": "电话那头，也是这一周。"
+          },
+          {
+            "main": "这一周，话筒两端都有人。",
+            "sub": "通话，把距离收短了。"
+          },
+          {
+            "main": "一起的小时里，许多是在说话。",
+            "sub": "说着说着，七天就过完了。"
+          },
+          {
+            "main": "通话写下了这一周的共同。",
+            "sub": "听得见，就靠得近。"
+          },
+          {
+            "main": "这一周的靠近，从声音开始。",
+            "sub": "{tagA} 是主色。"
+          }
+        ]
+      },
+      {
+        "title": "G5 标签主导 · 娱乐",
+        "when": "tags 含娱乐或娱乐占比高",
+        "items": [
+          {
+            "main": "这一周，玩也算在一起。",
+            "sub": "娱乐把共同时间填得轻松。"
+          },
+          {
+            "main": "共同的小时里，有笑有停顿。",
+            "sub": "娱乐，是这一周的放松带。"
+          },
+          {
+            "main": "这一周，你们在同一件事上放松过。",
+            "sub": "玩的时候，也算并肩。"
+          },
+          {
+            "main": "娱乐占了共同里好看的一块。",
+            "sub": "轻松的部分，记得住。"
+          },
+          {
+            "main": "这一周有过一起打发的夜晚。",
+            "sub": "娱乐，把周中调亮了一点。"
+          },
+          {
+            "main": "一起玩过的那些小时，也算认真过。",
+            "sub": "{tagB} 写进了共同。"
+          }
+        ]
+      },
+      {
+        "title": "G6 标签主导 · 工作",
+        "when": "tags 含工作或工作占比高",
+        "items": [
+          {
+            "main": "这一周，事也一起扛过。",
+            "sub": "工作写进共同，并不减温度。"
+          },
+          {
+            "main": "共同的时间里，有一段是在做事。",
+            "sub": "并肩忙，也是一种在一起。"
+          },
+          {
+            "main": "工作占了共同的一席。",
+            "sub": "忙的时候，你们仍在同一侧。"
+          },
+          {
+            "main": "这一周，有些小时是为同一件事亮的。",
+            "sub": "工作标签下，也能看见彼此。"
+          }
+        ]
+      }
+    ]
+  },
+  "shared": {
+    "name": "共同",
+    "note": "主句讲共同感；chips 用 {tags}/{sharedHours}；辅句收束。",
+    "count": 40,
+    "groups": [
+      {
+        "title": "G1 共同充足",
+        "when": "sharedHours 充足",
+        "items": [
+          {
+            "main": "共同的 {sharedApprox} 里，你们一直在彼此附近。",
+            "sub": "一周合计约 {totalHours} 小时，这两盏灯挨得最近。"
+          },
+          {
+            "main": "中间那一块，是一起的。",
+            "sub": "大约 {sharedHours} 小时，标签是 {tags}。"
+          },
+          {
+            "main": "共同时间写得很清楚。",
+            "sub": "{tags} 把你们放在一起。"
+          },
+          {
+            "main": "这一周最稳的部分，叫共同。",
+            "sub": "{sharedHours} 小时，不是边角料。"
+          },
+          {
+            "main": "一起的小时够撑起回忆。",
+            "sub": "通话和娱乐占了大半。"
+          },
+          {
+            "main": "你们有过真正叠在一起的日子。",
+            "sub": "共同约 {sharedHours} 小时。"
+          },
+          {
+            "main": "并肩的部分，占了漂亮的一截。",
+            "sub": "{tags} · 共同 {sharedHours}h"
+          },
+          {
+            "main": "共同不是点缀，是这一周的主干之一。",
+            "sub": "大约 {sharedApprox}。"
+          },
+          {
+            "main": "两个人的时间，叠出了一小片平原。",
+            "sub": "平原上写着 {tags}。"
+          },
+          {
+            "main": "一起的部分，不用解释也认得出来。",
+            "sub": "{sharedHours} 小时，落在同一栏。"
+          }
+        ]
+      },
+      {
+        "title": "G2 共同有但不多",
+        "when": "共同偏少但 >0",
+        "items": [
+          {
+            "main": "共同的小时数不大，却是实心的。",
+            "sub": "大约 {sharedHours} 小时 · {tags}"
+          },
+          {
+            "main": "几段重叠，就够这一页站得住。",
+            "sub": "短，但写进了共同。"
+          },
+          {
+            "main": "不多的共同，也把七天串了一下。",
+            "sub": "{tags} 里能看见碰面。"
+          },
+          {
+            "main": "重叠处不大，光还在。",
+            "sub": "共同 {sharedHours}h"
+          },
+          {
+            "main": "这一周的共同偏轻，仍能翻到。",
+            "sub": "轻轻的，也算数。"
+          },
+          {
+            "main": "有限的并肩，已经留下味道。",
+            "sub": "{tags}"
+          },
+          {
+            "main": "共同像一枚小印章。",
+            "sub": "盖在 {sharedHours} 小时上。"
+          },
+          {
+            "main": "不长的共同，也值得单开一页。",
+            "sub": "因为真的发生过。"
+          }
+        ]
+      },
+      {
+        "title": "G3 共同为 0 · 温暖底板",
+        "when": "sharedHours = 0",
+        "items": [
+          {
+            "main": "这一页先放下共同的数字。",
+            "sub": "两边的日子，仍写在同一本里。"
+          },
+          {
+            "main": "没有叠在一起的小时，也有并肩的纸面。",
+            "sub": "两栏并排，就是一种在一起。"
+          },
+          {
+            "main": "共同数字先放下，屋子没散。",
+            "sub": "翻到双灯页，光还在。"
+          },
+          {
+            "main": "这一周没有记下重叠。",
+            "sub": "各自的字迹，也温暖。"
+          },
+          {
+            "main": "共同是零，关系不是。",
+            "sub": "小日程里，两边都亮着。"
+          },
+          {
+            "main": "没有共同小时，仍有共同的本子。",
+            "sub": "回顾，一样温和。"
+          },
+          {
+            "main": "这一页不讲凑数。",
+            "sub": "只说：你们还在同一份周记里。"
+          },
+          {
+            "main": "叠影先歇着。",
+            "sub": "两个人的一周，照样值得翻。"
+          }
+        ]
+      },
+      {
+        "title": "G4 标签 · 通话",
+        "when": "共同里通话突出",
+        "items": [
+          {
+            "main": "共同的大半，是在说话。",
+            "sub": "通话 · 共同 {sharedHours}h"
+          },
+          {
+            "main": "声音叠在一起的那些小时，最像共同。",
+            "sub": "{tagA} 把你们拉近。"
+          },
+          {
+            "main": "电话两端，写成了共同。",
+            "sub": "听得见的一周。"
+          },
+          {
+            "main": "一起开口的时间，撑起了这一页。",
+            "sub": "通话占了显著一截。"
+          },
+          {
+            "main": "共同从一声你好开始。",
+            "sub": "然后是 {sharedApprox}。"
+          }
+        ]
+      },
+      {
+        "title": "G5 标签 · 娱乐",
+        "when": "共同里娱乐突出",
+        "items": [
+          {
+            "main": "共同的大半，是在一起玩。",
+            "sub": "娱乐 · 共同 {sharedHours}h"
+          },
+          {
+            "main": "轻松的小时，也算认真的共同。",
+            "sub": "{tagB} 写得很满。"
+          },
+          {
+            "main": "一起放松的那些段，留下笑。",
+            "sub": "娱乐托住了共同。"
+          },
+          {
+            "main": "玩的时候并排，也是在一起。",
+            "sub": "共同 {sharedHours}h"
+          },
+          {
+            "main": "这一页的底色偏轻松。",
+            "sub": "娱乐占了共同的好看位置。"
+          }
+        ]
+      },
+      {
+        "title": "G6 标签 · 工作",
+        "when": "共同里工作突出",
+        "items": [
+          {
+            "main": "共同里也有一段在做事。",
+            "sub": "工作 · 共同 {sharedHours}h"
+          },
+          {
+            "main": "忙的重叠，同样算共同。",
+            "sub": "同一侧的灯，为同一件事亮。"
+          },
+          {
+            "main": "工作标签下，仍有并肩。",
+            "sub": "共同不是只会玩。"
+          },
+          {
+            "main": "一起扛过的小时，写进共同。",
+            "sub": "踏实，也暖。"
+          }
+        ]
+      }
+    ]
+  },
+  "lamps": {
+    "name": "双灯",
+    "note": "视觉已承担强弱；窗下文案讲气氛，不比谁赢。主句+辅句。",
+    "count": 32,
+    "groups": [
+      {
+        "title": "G1 一边明显更亮",
+        "when": "selfHours 与 partnerHours 差距大（如 ≥2×）",
+        "items": [
+          {
+            "main": "两盏灯都亮着，互相照着。",
+            "sub": "亮度不同，却同在一间屋里。中间那一层暖光，是共同的 {sharedHours} 小时。"
+          },
+          {
+            "main": "一盏亮得更满，一盏也没灭。",
+            "sub": "差别是光的深浅，不是谁在场。"
+          },
+          {
+            "main": "左边更亮一些，右边仍在。",
+            "sub": "两道光，落在同一张桌上。"
+          },
+          {
+            "main": "时长不同，灯火同屋。",
+            "sub": "我 {selfHours}h · 对方 {partnerHours}h"
+          },
+          {
+            "main": "亮的那盏不刺眼，暗一点的也不冷。",
+            "sub": "互相照着就好。"
+          },
+          {
+            "main": "强弱写在光晕上，关系写在屋里。",
+            "sub": "共同的暖光：{sharedHours}h"
+          },
+          {
+            "main": "一盏张得更开，一盏收着。",
+            "sub": "收着，也是亮着。"
+          },
+          {
+            "main": "数字差一截，灯光仍并排。",
+            "sub": "没有谁要赢过谁。"
+          },
+          {
+            "main": "更亮的那侧，照见另一侧。",
+            "sub": "另一侧，也回一点光。"
+          },
+          {
+            "main": "时长像潮汐，灯还在岸上。",
+            "sub": "我 {selfHours} · 对方 {partnerHours}"
+          }
+        ]
+      },
+      {
+        "title": "G2 双方时长接近",
+        "when": "|self−partner| 小",
+        "items": [
+          {
+            "main": "两盏灯几乎一样亮。",
+            "sub": "并排的时候，屋子最均匀。"
+          },
+          {
+            "main": "两边的光差不多满。",
+            "sub": "这一周，亮度很公平。"
+          },
+          {
+            "main": "两道光晕靠得很近。",
+            "sub": "我 {selfHours}h · 对方 {partnerHours}h"
+          },
+          {
+            "main": "强弱差不多时，中间更像一块。",
+            "sub": "共同也容易看见。"
+          },
+          {
+            "main": "两盏都饱，气氛就稳。",
+            "sub": "没有谁被比下去。"
+          },
+          {
+            "main": "时长相近，灯火对称。",
+            "sub": "对称，也温柔。"
+          },
+          {
+            "main": "两边都用力亮过。",
+            "sub": "并排一看，就安心。"
+          },
+          {
+            "main": "两盏灯的音量差不多。",
+            "sub": "屋里是和谐的暖。"
+          }
+        ]
+      },
+      {
+        "title": "G3 两灯都亮且共同光强",
+        "when": "两边都不低 + sharedHours 充足",
+        "items": [
+          {
+            "main": "两盏都亮，中间也暖。",
+            "sub": "共同的 {sharedHours} 小时，填在两罩之间。"
+          },
+          {
+            "main": "光晕碰到了一起。",
+            "sub": "各自的亮，加上共同的暖。"
+          },
+          {
+            "main": "屋里有三层光：我、对方、中间。",
+            "sub": "中间那层，是 {sharedHours}h。"
+          },
+          {
+            "main": "并排还不够，中间也亮了。",
+            "sub": "这一周的气氛很足。"
+          },
+          {
+            "main": "两罩都满，缝里还有共同色。",
+            "sub": "暖得刚好。"
+          },
+          {
+            "main": "灯光叠出一小片黄昏。",
+            "sub": "黄昏里写着共同。"
+          },
+          {
+            "main": "三道光，一间屋。",
+            "sub": "我 · 对方 · 共同 {sharedHours}h"
+          },
+          {
+            "main": "亮、亮、再加一点并肩的暖。",
+            "sub": "这就够回顾了。"
+          }
+        ]
+      },
+      {
+        "title": "G4 共同为 0 · 仍温暖",
+        "when": "sharedHours = 0；两灯仍可亮",
+        "items": [
+          {
+            "main": "两盏灯各自亮着。",
+            "sub": "没有中间那层，也不散。"
+          },
+          {
+            "main": "光晕还没叠上，灯火都在。",
+            "sub": "并排，就是一种共同。"
+          },
+          {
+            "main": "这一周中间偏静。",
+            "sub": "两边的光，仍互相看得见。"
+          },
+          {
+            "main": "共同光先歇着。",
+            "sub": "两盏灯，照样把屋子撑住。"
+          },
+          {
+            "main": "没有叠影，也有并排。",
+            "sub": "我 {selfHours}h · 对方 {partnerHours}h"
+          },
+          {
+            "main": "灯火分开亮，桌还是一张。",
+            "sub": "回顾到这里，也温柔。"
+          }
+        ]
+      }
+    ]
+  },
+  "signature": {
+    "name": "签名瞬间",
+    "note": "有核实时段才填具体时间；否则用底板组。禁止捏造。",
+    "count": 32,
+    "groups": [
+      {
+        "title": "G1 同一晚两段共同通话",
+        "when": "同日 ≥2 段共同通话；有 timeA/timeB",
+        "items": [
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "{eventDate} · {daypart}\n两段共同的{eventTitle}，把这一天的晚间连了起来。\n{timeA} 与 {timeB} 起，声音落在同一条线上。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "{eventDate}\n晚上两段通话，像两枚钉子，钉住了这一天。\n从 {timeA} 到 {timeB}，你们都在线上。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "同一天夜里，通话来过两回。\n{timeA} · {timeB}——晚间被轻轻缝合。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "{daypart}，两次开口。\n两段共同通话，让这一天有了回声。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "一天里两段共同的声音。\n{timeA} 与 {timeB}，同属这一晚。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "晚间被两通电话写进共同。\n头一回 {timeA}，再一回 {timeB}。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "同一晚，连着两次靠近。\n通话把 {daypart} 连成一段。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "{eventDate} 的声音日记。\n两段通话，够称为签名。"
+          }
+        ]
+      },
+      {
+        "title": "G2 单段最长共同块",
+        "when": "存在一段明显最长的共同日程",
+        "items": [
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "{eventDate} · {daypart}\n最长的那段共同，叫 {eventTitle}。\n从 {timeA} 起，时间愿意停久一点。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "这一周最长的并肩，落在 {eventDate}。\n{eventTitle}，撑开了 {daypart}。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "一块完整的共同。\n{eventTitle} · {timeA} 起"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "不是碎片，是一整段。\n{eventDate} 的 {eventTitle}。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "最长的那条共同线。\n画在 {daypart}。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "{eventTitle} 写得很长。\n长，就容易记住。"
+          }
+        ]
+      },
+      {
+        "title": "G3 跨日 / 过夜",
+        "when": "共同块跨日或过夜",
+        "items": [
+          {
+            "main": "签名瞬间 · 跨日",
+            "sub": "共同从 {eventDate} 走到了第二天。\n夜没有把你们切开。"
+          },
+          {
+            "main": "签名瞬间 · 过夜",
+            "sub": "灯火越过了零点。\n共同还在继续。"
+          },
+          {
+            "main": "签名瞬间 · 跨日",
+            "sub": "日期翻了页，人还在同一段里。\n{eventTitle}"
+          },
+          {
+            "main": "签名瞬间 · 过夜",
+            "sub": "夜深了，共同没散。\n从 {timeA} 起，一直亮着。"
+          },
+          {
+            "main": "签名瞬间 · 跨日",
+            "sub": "一截共同，骑在两天之间。\n像桥。"
+          }
+        ]
+      },
+      {
+        "title": "G4 共同娱乐",
+        "when": "签名事件标签为娱乐",
+        "items": [
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "{eventDate} · {daypart}\n一起玩的那段，成了本周签名。\n{eventTitle}"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "轻松的一截，记得最清。\n娱乐里的共同，从 {timeA} 起。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "玩也能留下签名。\n{eventDate} 的并排放松。"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "笑声写进共同。\n{eventTitle} · {daypart}"
+          },
+          {
+            "main": "签名瞬间 · {weekday}",
+            "sub": "不是正事，也值得一页。\n因为你们当时都在。"
+          }
+        ]
+      },
+      {
+        "title": "G5 无典型签名 · 温暖底板",
+        "when": "本周无核验的突出共同块；仍开此页",
+        "items": [
+          {
+            "main": "这一周的光",
+            "sub": "没有单独挑出的时刻，也有整周的温度。\n翻回去，灯火是连着的。"
+          },
+          {
+            "main": "轻轻一页",
+            "sub": "不必点名某一刻。\n共同散在七天里，也算签名。"
+          },
+          {
+            "main": "整周留白处",
+            "sub": "没有钉死的时间点。\n回顾本身，就是签名。"
+          },
+          {
+            "main": "不标时刻的一页",
+            "sub": "有些温暖不适合用钟点度量。\n这一周，仍然写过。"
+          },
+          {
+            "main": "签名先歇着",
+            "sub": "本周更像一条平缓的线。\n线也温柔。"
+          },
+          {
+            "main": "无钉点的回顾",
+            "sub": "不挑某一秒，只看整周还在一起的部分。"
+          },
+          {
+            "main": "安静的签名",
+            "sub": "没有高光时刻，也有平稳的七天。"
+          },
+          {
+            "main": "这一页不报时",
+            "sub": "只说：你们走过了这一周。"
+          }
+        ]
+      }
+    ]
+  },
+  "share": {
+    "name": "分享卡",
+    "note": "可分享的一句回顾 + 日期与三时长。禁止约事。",
+    "count": 32,
+    "groups": [
+      {
+        "title": "G1 共同充足",
+        "when": "sharedHours 充足",
+        "items": [
+          {
+            "main": "这一周，一起过了 {sharedApprox}。",
+            "sub": "{weekStart} — {weekEnd}\n我 {selfHours}h　·　对方 {partnerHours}h　·　共同 {sharedHours}h"
+          },
+          {
+            "main": "七天里，中间是亮的。",
+            "sub": "{weekStart} — {weekEnd}\n共同 {sharedHours}h"
+          },
+          {
+            "main": "我们有过真正叠在一起的小时。",
+            "sub": "小日程 · 我们的一周\n{weekStart} — {weekEnd}"
+          },
+          {
+            "main": "并肩的部分，写进了这一周。",
+            "sub": "我 {selfHours} · 对方 {partnerHours} · 共同 {sharedHours}"
+          },
+          {
+            "main": "共同大约 {sharedHours} 小时。够记得住。",
+            "sub": "{weekStart} — {weekEnd}"
+          },
+          {
+            "main": "这一周最想留下的，是一起的那些小时。",
+            "sub": "小日程"
+          },
+          {
+            "main": "灯火重叠的七天。",
+            "sub": "{weekStart} — {weekEnd}"
+          },
+          {
+            "main": "一起的时间，撑起了这张卡片。",
+            "sub": "共同 {sharedHours}h"
+          }
+        ]
+      },
+      {
+        "title": "G2 共同偏少",
+        "when": "0 < shared < 阈值",
+        "items": [
+          {
+            "main": "共同不多，却是实的。",
+            "sub": "{weekStart} — {weekEnd}\n共同 {sharedHours}h"
+          },
+          {
+            "main": "几段重叠，也值得分享。",
+            "sub": "我 {selfHours}h · 对方 {partnerHours}h · 共同 {sharedHours}h"
+          },
+          {
+            "main": "轻轻叠过的一周。",
+            "sub": "{weekStart} — {weekEnd}"
+          },
+          {
+            "main": "短的共同，也留在卡片上。",
+            "sub": "小日程 · 我们的一周"
+          },
+          {
+            "main": "这一周有过碰面。",
+            "sub": "共同 {sharedHours}h"
+          },
+          {
+            "main": "重叠处不大，光还在。",
+            "sub": "{weekStart} — {weekEnd}"
+          }
+        ]
+      },
+      {
+        "title": "G3 共同为 0 · 温暖",
+        "when": "sharedHours = 0",
+        "items": [
+          {
+            "main": "两盏灯都亮着的一周。",
+            "sub": "{weekStart} — {weekEnd}\n我 {selfHours}h　·　对方 {partnerHours}h"
+          },
+          {
+            "main": "各自的光，同一张卡片。",
+            "sub": "小日程 · 我们的一周"
+          },
+          {
+            "main": "没有叠影，也有并排的七天。",
+            "sub": "{weekStart} — {weekEnd}"
+          },
+          {
+            "main": "两边都写过字的一周。",
+            "sub": "我 {selfHours}h · 对方 {partnerHours}h"
+          },
+          {
+            "main": "并排的灯火，也够分享。",
+            "sub": "小日程"
+          },
+          {
+            "main": "这一周偏各自，仍是我们的。",
+            "sub": "{weekStart} — {weekEnd}"
+          }
+        ]
+      },
+      {
+        "title": "G4 标签回声",
+        "when": "有主导 tags",
+        "items": [
+          {
+            "main": "{tags}，占了这一周的共同。",
+            "sub": "{weekStart} — {weekEnd}\n共同 {sharedHours}h"
+          },
+          {
+            "main": "这一周的味道，像 {tags}。",
+            "sub": "小日程 · 我们的一周"
+          },
+          {
+            "main": "记得住的部分，和 {tags} 有关。",
+            "sub": "我 {selfHours} · 对方 {partnerHours} · 共同 {sharedHours}"
+          },
+          {
+            "main": "卡片背面，可以写上 {tags}。",
+            "sub": "{weekStart} — {weekEnd}"
+          }
+        ]
+      },
+      {
+        "title": "G5 口吻轮换",
+        "when": "去重池",
+        "items": [
+          {
+            "main": "翻完这一周，想留下一句。",
+            "sub": "一起过了 {sharedApprox}。"
+          },
+          {
+            "main": "给这一周拍张纸质的留影。",
+            "sub": "{weekStart} — {weekEnd}"
+          },
+          {
+            "main": "可分享的回顾，不是清单。",
+            "sub": "小日程"
+          },
+          {
+            "main": "一句就够：我们走过了这七天。",
+            "sub": "共同 {sharedHours}h"
+          },
+          {
+            "main": "把温度收成一张卡。",
+            "sub": "我 {selfHours}h · 对方 {partnerHours}h · 共同 {sharedHours}h"
+          },
+          {
+            "main": "周记的末页。",
+            "sub": "{weekStart} — {weekEnd}"
+          },
+          {
+            "main": "送给彼此的七天摘要。",
+            "sub": "小日程 · 我们的一周"
+          },
+          {
+            "main": "不是成绩单，是合影。",
+            "sub": "共同 {sharedHours}h"
+          }
+        ]
+      }
+    ]
+  }
+}
