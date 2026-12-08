@@ -12,13 +12,14 @@
  */
 import http from "node:http";
 import { URL } from "node:url";
+import { handleWeeklyReports } from "./weekly-routes.mjs";
 
 const PORT = Number(process.env.PORT || 8787);
 const MAX_PERSONS = 2;
 const DEFAULT_WAIT_MS = 25_000;
 const MAX_WAIT_MS = 30_000;
 
-/** @type {Map<string, { persons: Map<string, object>, blobs: Map<string, string>, updatedAt: string | null, rev: number }>} */
+/** @type {Map<string, { persons: Map<string, object>, blobs: Map<string, string>, reports: Map<string, string>, updatedAt: string | null, rev: number }>} */
 const rooms = new Map();
 
 const BLOB_HASH_RE = /^[0-9a-f]{64}$/;
@@ -34,8 +35,8 @@ function json(res, status, body) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET,PUT,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Methods": "GET,PUT,POST,OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Invite-Code",
     "Content-Length": Buffer.byteLength(data),
   });
   res.end(data);
@@ -97,10 +98,11 @@ function waitBody(room, changed) {
 function ensureRoom(code) {
   let room = rooms.get(code);
   if (!room) {
-    room = { persons: new Map(), blobs: new Map(), updatedAt: null, rev: 0 };
+    room = { persons: new Map(), blobs: new Map(), reports: new Map(), updatedAt: null, rev: 0 };
     rooms.set(code, room);
   }
   if (!room.blobs) room.blobs = new Map();
+  if (!room.reports) room.reports = new Map();
   return room;
 }
 
@@ -151,8 +153,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET,PUT,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Methods": "GET,PUT,POST,OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, X-Invite-Code",
     });
     res.end();
     return;
@@ -190,6 +192,19 @@ const server = http.createServer(async (req, res) => {
   const blobHash = isBlobs && parts[4] ? String(parts[4]).toLowerCase() : "";
   const personId =
     parts[3] === "members" && parts[4] ? decodeURIComponent(parts[4]) : null;
+  const handled = await handleWeeklyReports({
+    req,
+    res,
+    method: req.method,
+    parts,
+    code,
+    rooms,
+    ensureRoom,
+    json,
+    readBody,
+  });
+  if (handled) return;
+
   if (parts[3] && !isWait && !personId && !isBlobs) {
     json(res, 404, { error: "not_found" });
     return;
