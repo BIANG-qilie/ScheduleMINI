@@ -90,7 +90,7 @@ describe("周报客户端", () => {
       "2026-11-30",
       "2026-11-23",
     ]);
-    expect(calls.at(-1)?.method).toBe("GET");
+    expect(calls[calls.length - 1]?.method).toBe("GET");
   });
 
   it("ensure 缺切片时不再拉列表", async () => {
