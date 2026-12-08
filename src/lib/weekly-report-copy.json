@@ -189,7 +189,7 @@
             "brand": "小日程"
           },
           {
-            "main": "本周报告 · 回顾",
+            "main": "周报 · 回顾",
             "sub": "{weekStart} — {weekEnd}",
             "brand": "小日程"
           },

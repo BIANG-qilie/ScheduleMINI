@@ -226,24 +226,41 @@ function Sheet({
   );
 }
 
+function Stitches({ count }: { count: number }) {
+  return (
+    <span className="ledger-stitches" aria-hidden>
+      {Array.from({ length: count }, (_, index) => (
+        <i key={index} />
+      ))}
+    </span>
+  );
+}
+
+function WeekTab({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button type="button" className="ledger-week-tab" onClick={onOpen}>
+      周报
+    </button>
+  );
+}
+
 function Binding({
   todayTab,
+  onWeekly,
 }: {
   todayTab: { onFlip: () => void } | null;
+  onWeekly?: () => void;
 }) {
   return (
     <div className="ledger-binding">
-      <span className="ledger-stitches" aria-hidden>
-        {Array.from({ length: 11 }, (_, index) => (
-          <i key={index} />
-        ))}
-      </span>
+      <Stitches count={11} />
       {todayTab ? (
         <button type="button" className="ledger-today-tab" onClick={todayTab.onFlip}>
           今天
           <ChevronDown aria-hidden />
         </button>
       ) : null}
+      {onWeekly ? <WeekTab onOpen={onWeekly} /> : null}
     </div>
   );
 }
@@ -285,6 +302,7 @@ export function ActivityLedger({
   anniversaries,
   dayMemories,
   onOpen,
+  onOpenWeekly,
   now,
   layout,
   reducedMotion,
@@ -295,6 +313,7 @@ export function ActivityLedger({
   anniversaries: readonly Anniversary[];
   dayMemories: readonly DayMemory[];
   onOpen: (target: ActivityTarget) => void;
+  onOpenWeekly?: () => void;
   now?: Date;
   layout?: "phone" | "desk";
   reducedMotion?: boolean;
@@ -495,7 +514,12 @@ export function ActivityLedger({
     const left = pages.length === 0 ? null : earlierPage;
     const atEnd = pages.length === 0 || safeIndex >= pages.length - 1;
     return (
-      <div className="ledger-spread" data-ledger="desk" data-reduced={reduced ? "true" : "false"}>
+      <div className="ledger-desk" data-ledger="desk" data-reduced={reduced ? "true" : "false"}>
+        <div className="ledger-bind-row">
+          <Stitches count={13} />
+          {onOpenWeekly ? <WeekTab onOpen={onOpenWeekly} /> : null}
+        </div>
+        <div className="ledger-spread">
         <Sheet
           page={left}
           side="verso"
@@ -526,6 +550,7 @@ export function ActivityLedger({
             )
           }
         />
+        </div>
       </div>
     );
   }
@@ -566,7 +591,10 @@ export function ActivityLedger({
       data-ledger="phone"
       data-reduced={reduced ? "true" : "false"}
     >
-      <Binding todayTab={newerExists ? { onFlip: () => go(pages.length - 1) } : null} />
+      <Binding
+        todayTab={newerExists ? { onFlip: () => go(pages.length - 1) } : null}
+        onWeekly={onOpenWeekly}
+      />
       <div className={cn("ledger-rest", turn && "ledger-rest-quiet")}>
         <Sheet
           page={shown}

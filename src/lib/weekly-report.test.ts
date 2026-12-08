@@ -12,13 +12,17 @@ import {
   lampTintAmount,
   notifyWeek,
   pickLine,
+  earliestReportDay,
+  formatWeekRange,
   previewWeek,
+  reportWeeks,
   scenePool,
   sharedApprox,
   shouldNotifyWeek,
   signatureScene,
   summarizeWeek,
   visibleMinutesOnDate,
+  weekBlurb,
   zonedTime,
   type ReportLine,
 } from "@/lib/weekly-report";
@@ -294,6 +298,45 @@ describe("文案只在选中的场景里轮换", () => {
     expect(facts.sharedMinutes).toBeGreaterThan(0);
     expect(facts.selfMinutes).toBeGreaterThanOrEqual(facts.partnerMinutes * 2);
     expect(scenePool("lamps", facts).every((line) => line.id.startsWith("lamps.0."))).toBe(true);
+  });
+});
+
+describe("周报列表", () => {
+  const tuesday = zonedTime("2026-12-08", "10:00");
+
+  it("从刚结束的一周往回列，每张卡是周一到周日", () => {
+    const weeks = reportWeeks(tuesday, null);
+    expect(weeks[0]).toEqual({ id: "2026-11-30", start: "2026-11-30", end: "2026-12-06" });
+    expect(weeks[1]).toEqual({ id: "2026-11-23", start: "2026-11-23", end: "2026-11-29" });
+    expect(weeks).toHaveLength(12);
+    for (const week of weeks) {
+      expect(new Date(`${week.start}T12:00:00`).getDay()).toBe(1);
+      expect(new Date(`${week.end}T12:00:00`).getDay()).toBe(0);
+    }
+    expect(formatWeekRange(weeks[0])).toBe("11月30日 – 12月6日");
+    expect(formatWeekRange({ id: "2025-12-29", start: "2025-12-29", end: "2026-01-04" })).toBe(
+      "2025年12月29日 – 2026年1月4日",
+    );
+  });
+
+  it("更早的日程会把列表拉长，但不会无限往回", () => {
+    const reached = reportWeeks(tuesday, "2026-01-05");
+    expect(reached[0].start).toBe("2026-11-30");
+    expect(reached[reached.length - 1]?.start <= "2026-01-05").toBe(true);
+    expect(reached.length).toBeGreaterThan(12);
+    expect(reached.length).toBeLessThanOrEqual(52);
+    expect(reportWeeks(tuesday, "2020-01-06")).toHaveLength(52);
+    expect(earliestReportDay([item({ id: "old", title: "旧", date: "2026-02-02", weekdays: [], recurrence: "once" })])).toBe(
+      "2026-02-02",
+    );
+  });
+
+  it("提要来自这一周的场景，不留空位", () => {
+    const facts = summarizeWeek([], reportWeeks(tuesday, null)[0]);
+    const line = weekBlurb(facts);
+    expect(line).not.toMatch(/\{/);
+    expect(line).not.toContain("两盏心");
+    expect(line.length).toBeGreaterThan(0);
   });
 });
 

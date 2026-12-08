@@ -115,6 +115,47 @@ export function previewWeek(now: Date, timeZone = REPORT_TIME_ZONE): WeekSpan {
   return spanEndingSundayBefore(mondayOf(parts.dayKey, parts.weekday));
 }
 
+const REPORT_WEEK_MIN = 12;
+const REPORT_WEEK_MAX = 52;
+
+/** 列表从刚结束的一周往回走。没有更早的日程时也给出一段可翻的周。 */
+export function reportWeeks(now: Date, earliestDay: string | null, timeZone = REPORT_TIME_ZONE): WeekSpan[] {
+  const latest = previewWeek(now, timeZone);
+  let floor = shiftDateKey(latest.start, -7 * (REPORT_WEEK_MIN - 1));
+  if (earliestDay && /^\d{4}-\d{2}-\d{2}$/.test(earliestDay)) {
+    const monday = mondayOf(earliestDay, parseDateKey(earliestDay).getDay());
+    if (monday < floor) floor = monday;
+  }
+  const weeks: WeekSpan[] = [];
+  let cursor = latest;
+  while (weeks.length < REPORT_WEEK_MAX && cursor.start >= floor) {
+    weeks.push(cursor);
+    const prev = spanEndingSundayBefore(cursor.start);
+    if (prev.start >= cursor.start) break;
+    cursor = prev;
+  }
+  return weeks;
+}
+
+export function earliestReportDay(items: readonly ScheduleItem[]): string | null {
+  let earliest: string | null = null;
+  for (const item of items) {
+    for (const day of [item.date, item.endDate]) {
+      if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+      if (!earliest || day < earliest) earliest = day;
+    }
+  }
+  return earliest;
+}
+
+export function formatWeekRange(span: WeekSpan) {
+  const startYear = span.start.slice(0, 4);
+  const endYear = span.end.slice(0, 4);
+  const start = startYear === endYear ? dayLabel(span.start) : `${startYear}年${dayLabel(span.start)}`;
+  const end = startYear === endYear ? dayLabel(span.end) : `${endYear}年${dayLabel(span.end)}`;
+  return `${start} – ${end}`;
+}
+
 export function weekDates(span: WeekSpan): string[] {
   const dates: string[] = [];
   let cursor = span.start;
@@ -576,10 +617,24 @@ export function buildWeeklyStory(
   return { span, facts, pages, templateIds };
 }
 
+/** 列表上的一句提要。固定取该场景的第一句，不推进故事里的轮换。 */
+export function weekBlurb(facts: WeekFacts) {
+  const signature = signatureScene(facts);
+  const slots = storySlots(facts, signature);
+  const pool = scenePool("tone", facts).filter((line) => {
+    const raw = `${line.main}${line.sub}`;
+    return !raw.includes("{sharedApprox}") || Boolean(slots.sharedApprox);
+  });
+  const line = pool[0];
+  if (!line) return "这一周写在这里。";
+  const text = fillLine(line, slots).main.replace(/\{[a-zA-Z]+\}/g, "").trim();
+  return text || "这一周写在这里。";
+}
+
 export function toastCopy(story: WeeklyStory) {
   const tone = story.pages.find((page) => page.id === "tone");
   return {
-    title: "你们的本周报告到了",
+    title: "周报到了",
     body: tone?.line.main || "上一周的日子，写在这里。",
   };
 }

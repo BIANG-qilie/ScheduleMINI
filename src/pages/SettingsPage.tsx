@@ -111,6 +111,7 @@ import {
 import { useNarrow } from "@/lib/use-narrow";
 import { ToolsPages, type ToolsRoute } from "@/components/ToolsPages";
 import { ActivityLedger } from "@/components/ActivityLedger";
+import { WeeklyReportList } from "@/components/WeeklyReportList";
 import { WeeklyReportStory } from "@/components/WeeklyReportStory";
 import { startWeeklyReportLoop, listenForWeeklyReportOpen } from "@/lib/weekly-report-notify";
 import {
@@ -298,7 +299,8 @@ export function SettingsPage() {
   const [memoryDate, setMemoryDate] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportWeekId, setReportWeekId] = useState<string | null>(null);
-  const openReport = (weekId: string | null = null) => {
+  const [reportListOpen, setReportListOpen] = useState(false);
+  const openReport = (weekId: string) => {
     setReportWeekId(weekId);
     setReportOpen(true);
   };
@@ -858,7 +860,6 @@ export function SettingsPage() {
       {narrow ? (
         <header className={cn("phone-top", phoneTab === "tools" && "phone-top-stack")}>
           <h1>{APP_DISPLAY_NAME}</h1>
-          <div className="flex items-center gap-3">
           {phoneTab === "tools" ? null : (
           <p>
             {phoneTab === "now"
@@ -870,10 +871,6 @@ export function SettingsPage() {
                 : `共 ${sortedItems.length} 条`}
           </p>
           )}
-          <button type="button" className="report-entry" onClick={() => openReport(null)}>
-            本周
-          </button>
-          </div>
         </header>
       ) : null}
       {!narrow ? (
@@ -956,9 +953,6 @@ export function SettingsPage() {
               ) : null}
             </button>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => openReport(null)}>
-            本周
-          </Button>
           {dayMemorySyncError ? (
             <p role="status" className="max-w-72 text-left text-xs leading-snug text-red-700">
               {dayMemorySyncError}
@@ -1164,6 +1158,7 @@ export function SettingsPage() {
               anniversaries={config.anniversaries}
               dayMemories={config.dayMemories}
               onOpen={openActivityTarget}
+              onOpenWeekly={() => setReportListOpen(true)}
             />
           ) : weekVisible ? (
             <>
@@ -2257,9 +2252,17 @@ export function SettingsPage() {
           />
         </Suspense>
       </Dialog>
-      {reportOpen ? (
+      {reportListOpen ? (
+        <WeeklyReportList
+          config={config}
+          layout={narrow ? "phone" : "desk"}
+          onClose={() => setReportListOpen(false)}
+          onOpenWeek={openReport}
+        />
+      ) : null}
+      {reportOpen && reportWeekId ? (
         <WeeklyReportStory
-          key={reportWeekId ?? "preview"}
+          key={reportWeekId}
           config={config}
           weekId={reportWeekId}
           onClose={() => setReportOpen(false)}

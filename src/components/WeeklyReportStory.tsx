@@ -189,14 +189,14 @@ async function savePoster(page: StoryPage) {
   ctx.fillText("小日程", 96, 1060);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) return;
-  const file = new File([blob], "小日程-本周.png", { type: "image/png" });
+  const file = new File([blob], "小日程-周报.png", { type: "image/png" });
   if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
     await navigator.share({ files: [file], title: "小日程" });
     return;
   }
   if (isTauriRuntime()) {
     const path = await save({
-      defaultPath: "小日程-本周.png",
+      defaultPath: "小日程-周报.png",
       filters: [{ name: "PNG", extensions: ["png"] }],
     });
     if (!path) return;
@@ -207,7 +207,7 @@ async function savePoster(page: StoryPage) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "小日程-本周.png";
+  link.download = "小日程-周报.png";
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -363,7 +363,7 @@ export function WeeklyReportStory({
     <div
       className="report-shell"
       role="dialog"
-      aria-label="本周报告"
+      aria-label="周报"
       style={{
         ["--self-color" as string]: couple.selfColor,
         ["--partner-color" as string]: couple.partnerColor,

@@ -310,12 +310,150 @@
   background: var(--color-accent);
 }
 
-.report-entry {
+.report-list {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+}
+
+.report-list-scrim {
+  position: absolute;
+  inset: 0;
   border: 0;
-  background: transparent;
+  background: rgba(28, 22, 18, 0.38);
+  padding: 0;
+}
+
+.report-list-sheet,
+.report-list-panel {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  background: #f7f1e8;
   color: var(--color-ink);
+}
+
+.report-list-sheet {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 78%;
+  border-radius: 22px 22px 0 0;
+  padding: 10px 16px max(18px, env(safe-area-inset-bottom));
+  box-shadow: 0 -12px 40px rgba(28, 22, 18, 0.22);
+}
+
+.report-list-panel {
+  top: 72px;
+  right: 18px;
+  bottom: 18px;
+  width: min(360px, calc(100% - 36px));
+  border-radius: 18px;
+  padding: 16px 14px;
+  box-shadow: 0 16px 40px rgba(28, 22, 18, 0.22);
+}
+
+.report-list-handle {
+  width: 42px;
+  height: 4px;
+  margin: 4px auto 14px;
+  border-radius: 999px;
+  background: #d2c5b4;
+}
+
+.report-list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.report-list-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.report-list-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}
+
+.report-week-list {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+  padding-bottom: 8px;
+}
+
+.report-week-card {
+  position: relative;
+  width: 100%;
+  border: 0;
+  border-radius: 16px;
+  background: #efe6d8;
+  padding: 14px 14px 12px;
+  text-align: left;
+  color: inherit;
   font: inherit;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7), 0 4px 12px rgba(60, 40, 20, 0.06);
+  cursor: pointer;
+}
+
+.report-week-card-latest {
+  outline: 1.5px solid color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
+.report-week-badge {
+  float: right;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+  padding: 3px 8px;
+  color: var(--color-accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.report-week-range {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.report-week-line {
+  margin: 0 0 10px;
+  color: var(--color-ink-muted);
   font-size: 13px;
-  letter-spacing: 0.14em;
-  padding: 4px 0;
+  line-height: 1.45;
+}
+
+.report-week-hours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.report-week-hours span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.report-week-hours i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.report-week-hours b {
+  font-weight: 650;
 }
