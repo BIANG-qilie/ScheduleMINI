@@ -14,6 +14,7 @@ import {
   type WeeklyStory,
 } from "@/lib/weekly-report";
 import { readWeeklyReportState, writeWeeklyReportState } from "@/lib/weekly-report-state";
+import { FLIP_CLICK_MS, FLIP_RELEASE_MS, flipCommit } from "@/lib/weekly-report-flip";
 import { WeeklyLamps } from "@/components/WeeklyLamps";
 import "./weekly-report.css";
 
@@ -252,6 +253,8 @@ export function WeeklyReportStory({
   const [index, setIndex] = useState(0);
   const [turn, setTurn] = useState<{ from: number; to: number; angle: number } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const leafRef = useRef<HTMLDivElement>(null);
+  const turnRef = useRef<{ from: number; to: number; angle: number } | null>(null);
   const drag = useRef<{ x: number; y: number; pointer: number; from: number } | null>(null);
   const frame = useRef(0);
   const couple = config.couple;
@@ -271,19 +274,23 @@ export function WeeklyReportStory({
   });
 
   const go = (to: number) => {
-    if (to < 0 || to >= pages.length || to === safeIndex || turn) return;
-    setTurn({ from: safeIndex, to, angle: to > safeIndex ? 180 : 0 });
-    const fromAngle = to > safeIndex ? 180 : 0;
-    const toAngle = to > safeIndex ? 0 : 180;
+    if (to < 0 || to >= pages.length || to === safeIndex || turnRef.current) return;
+    const forward = to > safeIndex;
+    const fromAngle = forward ? 180 : 0;
+    const toAngle = forward ? 0 : 180;
+    turnRef.current = { from: safeIndex, to, angle: fromAngle };
+    setTurn(turnRef.current);
     const started = performance.now();
     const tick = (now: number) => {
-      const t = Math.min(1, (now - started) / 420);
+      const t = Math.min(1, (now - started) / FLIP_CLICK_MS);
       const eased = 1 - (1 - t) ** 3;
-      setTurn({ from: safeIndex, to, angle: fromAngle + (toAngle - fromAngle) * eased });
+      const angle = fromAngle + (toAngle - fromAngle) * eased;
+      if (leafRef.current) leafRef.current.style.transform = `rotateX(${angle}deg)`;
       if (t < 1) {
         frame.current = requestAnimationFrame(tick);
         return;
       }
+      turnRef.current = null;
       setIndex(to);
       setTurn(null);
     };
@@ -310,36 +317,47 @@ export function WeeklyReportStory({
     if (to < 0 || to >= pages.length) return;
     const progress = Math.min(1, distance / 280);
     const angle = forward ? (1 - progress) * 180 : progress * 180;
-    setTurn({ from: state.from, to, angle });
+    const next = { from: state.from, to, angle };
+    const mounted = turnRef.current?.from === state.from && turnRef.current.to === to;
+    turnRef.current = next;
+    if (!mounted) setTurn(next);
+    if (leafRef.current) leafRef.current.style.transform = `rotateX(${angle}deg)`;
   };
 
   const finishDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     const state = drag.current;
     drag.current = null;
     if (!state || event.pointerId !== state.pointer) return;
-    setTurn((currentTurn) => {
-      if (!currentTurn || currentTurn.from !== state.from) return currentTurn;
-      const forward = currentTurn.to > currentTurn.from;
-      const commit = forward ? currentTurn.angle < 110 : currentTurn.angle > 70;
-      if (!commit) return null;
-      const to = currentTurn.to;
-      const fromAngle = currentTurn.angle;
-      const toAngle = forward ? 0 : 180;
-      const started = performance.now();
-      const tick = (now: number) => {
-        const t = Math.min(1, (now - started) / 260);
-        const eased = 1 - (1 - t) ** 3;
-        setTurn({ from: state.from, to, angle: fromAngle + (toAngle - fromAngle) * eased });
-        if (t < 1) {
-          frame.current = requestAnimationFrame(tick);
-          return;
-        }
-        setIndex(to);
-        setTurn(null);
-      };
-      frame.current = requestAnimationFrame(tick);
-      return currentTurn;
-    });
+    const currentTurn = turnRef.current;
+    if (!currentTurn || currentTurn.from !== state.from) {
+      turnRef.current = null;
+      setTurn(null);
+      return;
+    }
+    const forward = currentTurn.to > currentTurn.from;
+    if (!flipCommit(currentTurn.angle, forward)) {
+      turnRef.current = null;
+      setTurn(null);
+      return;
+    }
+    const to = currentTurn.to;
+    const fromAngle = currentTurn.angle;
+    const toAngle = forward ? 0 : 180;
+    const started = performance.now();
+    const release = (now: number) => {
+      const t = Math.min(1, (now - started) / FLIP_RELEASE_MS);
+      const eased = 1 - (1 - t) ** 3;
+      const angle = fromAngle + (toAngle - fromAngle) * eased;
+      if (leafRef.current) leafRef.current.style.transform = `rotateX(${angle}deg)`;
+      if (t < 1) {
+        frame.current = requestAnimationFrame(release);
+        return;
+      }
+      turnRef.current = null;
+      setIndex(to);
+      setTurn(null);
+    };
+    frame.current = requestAnimationFrame(release);
   };
 
   if (!current) return null;
@@ -391,6 +409,7 @@ export function WeeklyReportStory({
             </div>
             <div className="report-tilt">
               <div
+                ref={leafRef}
                 className="report-leaf"
                 data-report-sheet="leaf"
                 style={{ transform: `rotateX(${turn.angle}deg)` }}
