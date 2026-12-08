@@ -111,6 +111,13 @@ import {
 import { useNarrow } from "@/lib/use-narrow";
 import { ToolsPages, type ToolsRoute } from "@/components/ToolsPages";
 import { ActivityLedger } from "@/components/ActivityLedger";
+import { WeeklyReportList } from "@/components/WeeklyReportList";
+import { WeeklyReportStory } from "@/components/WeeklyReportStory";
+import { startWeeklyReportLoop, listenForWeeklyReportOpen } from "@/lib/weekly-report-notify";
+import {
+  takeWeeklyReportOpenRequest,
+  WEEKLY_REPORT_OPEN_KEY,
+} from "@/lib/weekly-report-state";
 import {
   activityReadCursor,
   markActivityRead,
@@ -290,6 +297,13 @@ export function SettingsPage() {
   const [activitySeen, setActivitySeen] = useState(0);
   const [toolsRoute, setToolsRoute] = useState<ToolsRoute>({ name: "hub" });
   const [memoryDate, setMemoryDate] = useState<string | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportWeekId, setReportWeekId] = useState<string | null>(null);
+  const [reportListOpen, setReportListOpen] = useState(false);
+  const openReport = (weekId: string) => {
+    setReportWeekId(weekId);
+    setReportOpen(true);
+  };
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsVisible = narrow ? phoneTab === "tools" : toolsOpen;
   const listVisible = toolsVisible && toolsRoute.name === "list";
@@ -410,6 +424,7 @@ export function SettingsPage() {
     const start = () => {
       if (cancelled) return;
       stops.push(startReminderLoop(() => useConfigStore.getState().config));
+      stops.push(startWeeklyReportLoop(() => useConfigStore.getState().config));
       stops.push(startCoupleSyncLoop(() => useConfigStore.getState().config));
     };
     const ric =
@@ -422,6 +437,34 @@ export function SettingsPage() {
       if (ric) window.cancelIdleCallback(handle);
       else window.clearTimeout(handle);
       for (const stop of stops) stop();
+    };
+  }, [diskSettled]);
+
+  useEffect(() => {
+    if (!diskSettled) return;
+    let stop = () => {};
+    let dead = false;
+    const open = (weekId: string) => {
+      if (dead) return;
+      setReportWeekId(weekId);
+      setReportOpen(true);
+    };
+    void listenForWeeklyReportOpen(open).then((unlisten) => {
+      if (dead) unlisten();
+      else stop = unlisten;
+    });
+    const pending = takeWeeklyReportOpenRequest();
+    if (pending) open(pending);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== WEEKLY_REPORT_OPEN_KEY) return;
+      const weekId = takeWeeklyReportOpenRequest();
+      if (weekId) open(weekId);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      dead = true;
+      stop();
+      window.removeEventListener("storage", onStorage);
     };
   }, [diskSettled]);
 
@@ -1115,6 +1158,7 @@ export function SettingsPage() {
               anniversaries={config.anniversaries}
               dayMemories={config.dayMemories}
               onOpen={openActivityTarget}
+              onOpenWeekly={() => setReportListOpen(true)}
             />
           ) : weekVisible ? (
             <>
@@ -2208,6 +2252,22 @@ export function SettingsPage() {
           />
         </Suspense>
       </Dialog>
+      {reportListOpen ? (
+        <WeeklyReportList
+          config={config}
+          layout={narrow ? "phone" : "desk"}
+          onClose={() => setReportListOpen(false)}
+          onOpenWeek={openReport}
+        />
+      ) : null}
+      {reportOpen && reportWeekId ? (
+        <WeeklyReportStory
+          key={reportWeekId}
+          config={config}
+          weekId={reportWeekId}
+          onClose={() => setReportOpen(false)}
+        />
+      ) : null}
       {memoryDate ? (
         <DayMemoryController
           dateKey={memoryDate}

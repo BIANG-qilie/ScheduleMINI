@@ -220,7 +220,7 @@ async function openWeek(page: Page, range: string) {
     await page.getByRole("button", { name: "周", exact: true }).click();
   }
   const label = page.locator("p.font-mono").filter({ hasText: "–" }).first();
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 16; i++) {
     if ((await label.textContent())?.includes(range)) return;
     await page.getByRole("button", { name: "上一周" }).click();
   }
@@ -354,7 +354,13 @@ test.describe("合并后的周历", () => {
     );
     await expect(fri.locator('[data-block="band-label"]', { hasText: "长通话" })).toContainText("续");
 
-    for (const lane of [fri, sat, sun]) {
+    const spanCard = fri.locator('[data-block="card"][data-item-id="span"]');
+    await expect(spanCard).toHaveCount(1);
+    await expect(fri.locator('[data-block="band"][data-item-id="span"]')).toHaveCount(0);
+    await expect(spanCard).toContainText("相处");
+    await expect(spanCard).toContainText("13:40");
+    await expect(spanCard).not.toContainText("续");
+    for (const lane of [sat, sun]) {
       await expect(lane.locator('[data-block="band"][data-item-id="span"]')).toHaveCount(1);
       await expect(lane.locator('[data-block="card"][data-item-id="span"]')).toHaveCount(0);
     }
@@ -369,9 +375,6 @@ test.describe("合并后的周历", () => {
       sun.locator('[data-block="band-label"]', { hasText: "相处" }),
       headers.nth(6),
     );
-    await expect(fri.locator('[data-block="band-label"]', { hasText: "相处" })).toContainText("13:40");
-    await expect(fri.locator('[data-block="band-label"]', { hasText: "相处" })).not.toContainText("续");
-
     const pill = fri.locator('[data-block="pill"]');
     await expect(pill).toHaveCount(1);
     await pill.scrollIntoViewIfNeeded();
@@ -382,7 +385,7 @@ test.describe("合并后的周历", () => {
     await expect(pill).toHaveText(/^\+\d+$/);
     await pill.click();
     const menu = page.locator(".overlap-menu");
-    await expect(menu.getByText(/这个时段还有 \d+ 项/)).toBeVisible();
+    await expect(menu.locator("[data-overflow-preview]")).toBeVisible();
     const entry = menu.getByRole("button").first();
     const name = (await entry.locator("span.truncate").innerText()).trim();
     expect(name.length).toBeGreaterThan(0);
@@ -409,7 +412,7 @@ test.describe("合并后的周历", () => {
     await expect(page.getByText("先显示上次打开时的内容")).toBeVisible();
     await openWeek(page, "10/12 – 10/18");
     const { lanes } = await desktopColumns(page);
-    await expect(lanes.nth(4).locator('[data-block="band"][data-item-id="span"]')).toHaveCount(1);
+    await expect(lanes.nth(4).locator('[data-block="card"][data-item-id="span"]')).toHaveCount(1);
     await expect(lanes.nth(4).locator('[data-block="pill"]')).toHaveCount(1);
     await expect(lanes.nth(5).locator('[data-block="band-label"]', { hasText: "续" })).toContainText("相处");
     await page.reload();
@@ -461,7 +464,9 @@ test.describe("手机宽", () => {
     expect(await dotColor(temp)).toBe(PARTNER);
     expect(await dotColor(swap)).toBe(SHARED);
 
-    for (const section of [fri, sat, sun]) {
+    await expect(fri.locator('[data-block="card"][data-item-id="span"]')).toHaveCount(1);
+    await expect(fri.locator('[data-block="band"][data-item-id="span"]')).toHaveCount(0);
+    for (const section of [sat, sun]) {
       await expect(section.locator('[data-block="band"][data-item-id="span"]')).toHaveCount(1);
     }
     await expect(day("2026-10-15").locator('[data-item-id="span"]')).toHaveCount(0);
@@ -474,10 +479,9 @@ test.describe("手机宽", () => {
       fri.locator('[data-block="band-label"]', { hasText: "长通话" }),
       fri.locator("[data-day-header]"),
     );
-    // 周五这叠要么超过一小时走淡底，要么不超过一小时走圆点，都不收进 +N。
-    await expect(fri.locator('[data-block="pill"]')).toHaveCount(0);
-    await expect(fri.locator('[data-block="card"]')).toHaveCount(0);
-    await expect(fri.locator('[data-block="band"][data-item-id="math"]')).toHaveCount(1);
+    await expect(fri.locator('[data-block="card"][data-item-id="span"]')).toContainText("相处");
+    await expect(fri.locator('[data-block="pill"]')).toHaveCount(1);
+    await expect(fri.locator('[data-block="band"][data-item-id="math"]')).toHaveCount(0);
     await expect(fri.locator('[data-block="replay-chip"][data-item-id="piano"]')).toHaveCount(1);
 
     const overflowDay = day("2026-10-19");
@@ -493,7 +497,7 @@ test.describe("手机宽", () => {
     expect(Math.round(pillBox!.height)).toBe(18);
     await pill.click();
     const menu = page.locator(".overlap-menu");
-    await expect(menu.getByText(/这个时段还有 \d+ 项/)).toBeVisible();
+    await expect(menu.locator("[data-overflow-preview]")).toBeVisible();
     const entry = menu.getByRole("button").first();
     const name = (await entry.locator("span.truncate").innerText()).trim();
     await entry.click();

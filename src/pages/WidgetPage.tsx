@@ -30,6 +30,8 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getTodayLabel } from "@/lib/holidays";
 import { startReminderLoop } from "@/lib/reminders";
+import { listenForWeeklyReportOpen, startWeeklyReportLoop } from "@/lib/weekly-report-notify";
+import { showSettingsWindow } from "@/lib/windows";
 import {
   TAG_WIDGET,
   formatItemSubline,
@@ -373,6 +375,24 @@ export function WidgetPage() {
   useEffect(() => {
     if (!diskSettled) return;
     return startReminderLoop(() => useConfigStore.getState().config);
+  }, [diskSettled]);
+
+  useEffect(() => {
+    if (!diskSettled) return;
+    const stopLoop = startWeeklyReportLoop(() => useConfigStore.getState().config);
+    let stopListen = () => {};
+    let dead = false;
+    void listenForWeeklyReportOpen(() => {
+      void showSettingsWindow();
+    }).then((unlisten) => {
+      if (dead) unlisten();
+      else stopListen = unlisten;
+    });
+    return () => {
+      dead = true;
+      stopLoop();
+      stopListen();
+    };
   }, [diskSettled]);
 
   useEffect(() => {

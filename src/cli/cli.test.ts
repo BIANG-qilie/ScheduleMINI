@@ -138,6 +138,9 @@ describe("schedulemini", () => {
   });
 
   it("adds, lists, and keeps secrets out of stdout", async () => {
+    const day = new Date();
+    day.setDate(day.getDate() + 7);
+    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
     seed([
       {
         id: "partner-1",
@@ -147,7 +150,7 @@ describe("schedulemini", () => {
         weekdays: [],
         enabled: true,
         recurrence: "once",
-        date: "2026-12-01",
+        date,
         tag: "life",
         owner: "partner",
         ownerId: "member-partner",
@@ -160,7 +163,7 @@ describe("schedulemini", () => {
       "--title",
       "下午会议",
       "--date",
-      "2026-12-01",
+      date,
       "--start",
       "14:00",
       "--end",
@@ -184,7 +187,7 @@ describe("schedulemini", () => {
       "--title",
       "下午会议",
       "--date",
-      "2026-12-01",
+      date,
       "--start",
       "14:00",
       "--end",
@@ -201,7 +204,7 @@ describe("schedulemini", () => {
       "--title",
       "下午会议",
       "--date",
-      "2026-12-01",
+      date,
       "--start",
       "14:00",
       "--end",
@@ -215,7 +218,7 @@ describe("schedulemini", () => {
     const listBody = JSON.parse(listed.stdout);
     expect(listBody.items.map((item: { title: string }) => item.title)).toEqual(["下午会议", "下午会议"]);
     expect(listBody.owner).toBe("self");
-    const all = JSON.parse((await run(["list", "--owner", "all", "--date", "2026-12-01", "--json"])).stdout);
+    const all = JSON.parse((await run(["list", "--owner", "all", "--date", date, "--json"])).stdout);
     expect(all.items.map((item: { owner: string }) => item.owner).sort()).toEqual([
       "partner",
       "self",

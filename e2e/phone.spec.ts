@@ -54,7 +54,7 @@ test.describe("手机宽度", () => {
     await page.getByRole("button", { name: "周", exact: true }).click();
     await expect(page.getByRole("button", { name: "上一周" })).toBeVisible();
     await expect(page.getByRole("button", { name: "下一周" })).toBeVisible();
-    await expect(page.getByText("本周")).toBeVisible();
+    await expect(page.locator("p.font-display", { hasText: "本周" })).toBeVisible();
   });
 
   test("设置仍是我们、显示、数据", async ({ page }) => {

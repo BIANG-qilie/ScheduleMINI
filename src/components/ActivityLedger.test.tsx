@@ -260,6 +260,9 @@ describe("ActivityLedger", () => {
     const leaf = document.querySelector<HTMLElement>("[data-ledger-leaf]");
     expect(leaf?.dataset.flip).toBe("on");
     expect(leaf?.textContent).toContain("最新一页");
+    expect(document.querySelector(".ledger-tilt [data-ledger-leaf]")).toBeTruthy();
+    expect(document.querySelector(".ledger-tilt .ledger-under")).toBeNull();
+    expect(document.querySelector(".ledger-under .ledger-page")).toBeTruthy();
     expect(document.querySelector(".ledger-under")?.textContent).toContain("最早一页");
     expect(document.querySelector(".ledger-under")?.textContent).not.toContain("中间一页");
     const back = document.querySelector(".ledger-face-back");
@@ -318,5 +321,51 @@ describe("ActivityLedger", () => {
     expect(leaf?.style.transform).not.toBe(mid);
     fireEvent.pointerUp(document, { clientY: 220, pointerId: 4 });
     proto.setPointerCapture = original;
+  });
+
+  it("周报页签挂在装订处，不进书脊", () => {
+    const onOpenWeekly = vi.fn();
+    const events = commitActivity(
+      [],
+      itemChangeDrafts(null, item("live", "还在"), "member-self"),
+      "2026-12-02T01:00:00.000Z",
+      () => "live-event",
+    );
+    render(
+      <ActivityLedger
+        events={events}
+        selfMemberId="member-self"
+        items={[item("live", "还在")]}
+        anniversaries={[]}
+        dayMemories={[]}
+        onOpen={vi.fn()}
+        onOpenWeekly={onOpenWeekly}
+        now={now}
+        layout="desk"
+      />,
+    );
+    const deskTab = screen.getByRole("button", { name: "周报" });
+    expect(deskTab.closest(".ledger-bind-row")).toBeTruthy();
+    expect(deskTab.closest(".ledger-gutter")).toBeNull();
+    fireEvent.click(deskTab);
+    expect(onOpenWeekly).toHaveBeenCalledTimes(1);
+    cleanup();
+    render(
+      <ActivityLedger
+        events={events}
+        selfMemberId="member-self"
+        items={[item("live", "还在")]}
+        anniversaries={[]}
+        dayMemories={[]}
+        onOpen={vi.fn()}
+        onOpenWeekly={onOpenWeekly}
+        now={now}
+        layout="phone"
+        reducedMotion
+      />,
+    );
+    const phoneTab = screen.getByRole("button", { name: "周报" });
+    expect(phoneTab.closest(".ledger-binding")).toBeTruthy();
+    expect(document.querySelector(".ledger-gutter")).toBeNull();
   });
 });

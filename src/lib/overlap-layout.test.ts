@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   DAY_MIN_CARD_PX,
   WEEK_MIN_CARD_PX,
+  applySoloWash,
   columnCycleRanges,
+  overlapPreviewWindow,
   computeOverlapLayout,
   isOverlapBand,
   itemSpanMinutes,
@@ -75,8 +77,8 @@ describe("computeOverlapLayout expand-right", () => {
       { id: "c", start: 120, end: 180 },
     ]);
     expect(layout.cards.get("a")).toEqual({ column: 0, span: 1, columnCount: 3 });
-    expect(layout.cards.get("d")).toEqual({ column: 1, span: 1, columnCount: 3 });
-    expect(layout.cards.get("b")).toEqual({ column: 2, span: 1, columnCount: 3 });
+    expect(layout.cards.get("b")).toEqual({ column: 1, span: 1, columnCount: 3 });
+    expect(layout.cards.get("d")).toEqual({ column: 2, span: 1, columnCount: 3 });
     expect(layout.cards.get("c")).toEqual({ column: 1, span: 2, columnCount: 3 });
   });
 });
@@ -90,9 +92,9 @@ describe("computeOverlapLayout +N", () => {
   ];
 
   it("shows the first k-1 cards and a +N pill on a narrow week column", () => {
-    expect(WEEK_MIN_CARD_PX).toBe(64);
+    expect(WEEK_MIN_CARD_PX).toBe(84);
     const layout = computeOverlapLayout(afternoon, {
-      laneWidth: 224,
+      laneWidth: WEEK_MIN_CARD_PX * 3,
       minCardWidth: WEEK_MIN_CARD_PX,
     });
     expect([...layout.cards.keys()]).toEqual(["math", "piano"]);
@@ -109,6 +111,17 @@ describe("computeOverlapLayout +N", () => {
     expect(layout.pills).toHaveLength(1);
     expect(layout.pills[0]?.hiddenIds).toEqual(["meet", "science"]);
     expect(layout.hiddenIds).toEqual(["meet", "science"]);
+  });
+
+  it("overflows a week cell that used to fit four 64px columns", () => {
+    const layout = computeOverlapLayout(afternoon, {
+      laneWidth: 64 * 4,
+      minCardWidth: WEEK_MIN_CARD_PX,
+    });
+    expect(layout.pills).toHaveLength(1);
+    for (const slot of layout.cards.values()) {
+      expect(slot.columnCount).toBeLessThanOrEqual(2);
+    }
   });
 
   it("keeps a readable card on the phone and folds the rest into +N", () => {
@@ -147,20 +160,26 @@ describe("computeOverlapLayout +N", () => {
     );
     expect([...layout.cards.keys()]).toEqual(["dinner"]);
     expect(layout.pills).toHaveLength(1);
-    expect(layout.pills[0]?.hiddenIds).toEqual(["snack", "grocery", "dishes"]);
+    expect(layout.pills[0]?.hiddenIds).toEqual(["grocery", "snack", "dishes"]);
   });
 
-  it("collapses to a single +N when only one minimum slot fits", () => {
+  it("keeps one full-width card plus +N when only one minimum slot fits", () => {
     const layout = computeOverlapLayout(
       [
-        { id: "a", start: 0, end: 60 },
         { id: "b", start: 0, end: 60 },
+        { id: "a", start: 0, end: 60 },
       ],
-      { laneWidth: 50, minCardWidth: WEEK_MIN_CARD_PX },
+      { laneWidth: WEEK_MIN_CARD_PX, minCardWidth: WEEK_MIN_CARD_PX },
     );
-    expect(layout.cards.size).toBe(0);
-    expect(layout.pills[0]?.hiddenIds).toEqual(["a", "b"]);
-    expect(layout.pills[0]).toMatchObject({ column: 0, columnCount: 1 });
+    expect([...layout.cards.keys()]).toEqual(["a"]);
+    expect(layout.cards.get("a")).toEqual({
+      column: 0,
+      span: 1,
+      columnCount: 1,
+    });
+    expect(layout.pills).toHaveLength(1);
+    expect(layout.pills[0]?.hiddenIds).toEqual(["b"]);
+    expect(layout.cards.size).toBeGreaterThan(0);
   });
 });
 
@@ -275,5 +294,224 @@ describe("16日 13:40 → 18日 20:00", () => {
       span: 1,
       columnCount: 1,
     });
+  });
+});
+
+function at(hour: number, minute: number) {
+  return hour * 60 + minute;
+}
+
+describe("solo wash", () => {
+  it("does not wash two events with the same start and end", () => {
+    const same = applySoloWash([
+      {
+        id: "tian",
+        start: at(15, 12),
+        end: at(17, 30),
+        band: true,
+        owner: "self",
+      },
+      {
+        id: "cursor",
+        start: at(15, 12),
+        end: at(17, 30),
+        band: true,
+        owner: "self",
+      },
+    ]);
+    expect(same.map((block) => block.band)).toEqual([false, false]);
+    const layout = computeOverlapLayout(same);
+    expect(layout.bands).toEqual([]);
+    expect(layout.cards.get("cursor")?.column).not.toBe(layout.cards.get("tian")?.column);
+    expect(layout.cards.get("cursor")?.columnCount).toBe(2);
+  });
+
+  it("does not wash a long event that overlaps another card", () => {
+    expect(
+      isOverlapBand({ startMin: at(15, 12), endMin: at(17, 30), tag: "life" }),
+    ).toBe(true);
+    const blocks = applySoloWash([
+      {
+        id: "meet",
+        start: at(15, 12),
+        end: at(17, 30),
+        band: true,
+        owner: "self",
+      },
+      { id: "sci2", start: at(15, 20), end: at(16, 0), band: false, owner: "partner" },
+    ]);
+    expect(blocks.find((block) => block.id === "meet")?.band).toBe(false);
+    const layout = computeOverlapLayout(blocks);
+    expect(layout.bands).toEqual([]);
+    expect(layout.cards.has("meet")).toBe(true);
+    expect(layout.cards.has("sci2")).toBe(true);
+    expect(layout.cards.get("meet")?.column).not.toBe(layout.cards.get("sci2")?.column);
+  });
+
+  it("washes a long event that has its range to itself", () => {
+    expect(isOverlapBand({ startMin: at(8, 0), endMin: at(12, 0), tag: "life" })).toBe(
+      true,
+    );
+    const blocks = applySoloWash([
+      { id: "read", start: at(8, 0), end: at(12, 0), band: true, owner: "self" },
+      { id: "later", start: at(13, 0), end: at(14, 0), band: false, owner: "self" },
+    ]);
+    expect(blocks.find((block) => block.id === "read")?.band).toBe(true);
+    const layout = computeOverlapLayout(blocks);
+    expect(layout.bands).toEqual(["read"]);
+    expect(layout.cards.has("read")).toBe(false);
+    expect(layout.cards.has("later")).toBe(true);
+  });
+
+  it("keeps a wash that only touches the next card", () => {
+    const blocks = applySoloWash([
+      { id: "long", start: 0, end: 240, band: true },
+      { id: "next", start: 240, end: 300, band: false },
+    ]);
+    expect(blocks.find((block) => block.id === "long")?.band).toBe(true);
+  });
+});
+
+describe("cluster order", () => {
+  it("puts the longer event on the left when starts match", () => {
+    const layout = computeOverlapLayout([
+      { id: "short", start: 10, end: 40 },
+      { id: "long", start: 10, end: 80 },
+    ]);
+    expect(layout.cards.get("long")).toMatchObject({ column: 0 });
+    expect(layout.cards.get("short")).toMatchObject({ column: 1 });
+  });
+
+  it("keeps self visible when start and duration match", () => {
+    const layout = computeOverlapLayout(
+      [
+        { id: "partner-b", start: 0, end: 90, owner: "partner" },
+        { id: "self", start: 0, end: 90, owner: "self" },
+        { id: "partner-a", start: 0, end: 90, owner: "partner" },
+      ],
+      { laneWidth: WEEK_MIN_CARD_PX * 2, minCardWidth: WEEK_MIN_CARD_PX },
+    );
+    expect([...layout.cards.keys()]).toEqual(["self"]);
+    expect(layout.pills[0]?.hiddenIds).toEqual(["partner-a", "partner-b"]);
+    expect(layout.cards.get("self")?.columnCount).toBe(1);
+  });
+});
+
+describe("2026-12-07 afternoon", () => {
+  const afternoon = [
+    {
+      id: "sci5",
+      start: at(14, 20),
+      end: at(15, 0),
+      tag: "work" as const,
+      owner: "partner" as const,
+    },
+    {
+      id: "leet",
+      start: at(14, 40),
+      end: at(15, 37),
+      tag: "life" as const,
+      owner: "self" as const,
+    },
+    {
+      id: "tian",
+      start: at(15, 12),
+      end: at(17, 30),
+      tag: "life" as const,
+      owner: "self" as const,
+    },
+    {
+      id: "cursor",
+      start: at(15, 12),
+      end: at(17, 30),
+      tag: "life" as const,
+      owner: "self" as const,
+    },
+    {
+      id: "sci2",
+      start: at(15, 20),
+      end: at(16, 0),
+      tag: "work" as const,
+      owner: "partner" as const,
+    },
+  ];
+
+  function laidOut(laneWidth?: number) {
+    const blocks = applySoloWash(
+      afternoon.map((item) => ({
+        id: item.id,
+        start: item.start,
+        end: item.end,
+        owner: item.owner,
+        band: isOverlapBand({
+          startMin: item.start,
+          endMin: item.end,
+          tag: item.tag,
+        }),
+      })),
+    );
+    return computeOverlapLayout(
+      blocks,
+      laneWidth == null
+        ? undefined
+        : { laneWidth, minCardWidth: WEEK_MIN_CARD_PX },
+    );
+  }
+
+  it("places the class and LeetCode side by side, and the two meetings as capsules", () => {
+    const layout = laidOut();
+    expect(layout.bands).toEqual([]);
+    expect(layout.pills).toEqual([]);
+    expect(layout.cards.get("sci5")?.column).not.toBe(layout.cards.get("leet")?.column);
+    expect(layout.cards.get("sci5")?.columnCount).toBe(layout.cards.get("leet")?.columnCount);
+    expect(layout.cards.get("tian")?.column).not.toBe(layout.cards.get("cursor")?.column);
+    expect(layout.cards.has("sci2")).toBe(true);
+    expect(afternoon.find((item) => item.id === "sci2")?.end).toBe(at(16, 0));
+  });
+
+  it("keeps two minimum-width columns and folds the rest into +N", () => {
+    const layout = laidOut(WEEK_MIN_CARD_PX * 3);
+    expect(layout.bands).toEqual([]);
+    expect(WEEK_MIN_CARD_PX).toBe(84);
+    for (const slot of layout.cards.values()) {
+      expect(slot.columnCount).toBeLessThanOrEqual(2);
+    }
+    expect(layout.pills).toHaveLength(1);
+    expect(layout.pills[0]?.hiddenIds.length).toBeGreaterThanOrEqual(2);
+    expect(layout.cards.has("sci5")).toBe(true);
+    expect(layout.cards.has("leet")).toBe(true);
+    expect(layout.cards.get("sci5")?.column).not.toBe(layout.cards.get("leet")?.column);
+    expect(layout.pills[0]?.hiddenIds).toEqual(expect.arrayContaining(["tian", "sci2"]));
+  });
+
+  it("keeps a card when the week cell fits only one minimum width", () => {
+    const layout = laidOut(WEEK_MIN_CARD_PX);
+    expect(layout.cards.size).toBeGreaterThan(0);
+    expect(layout.pills).toHaveLength(1);
+    expect(layout.pills[0]?.hiddenIds.length).toBeGreaterThan(0);
+    for (const slot of layout.cards.values()) {
+      expect(slot).toMatchObject({ column: 0, span: 1, columnCount: 1 });
+    }
+    expect(layout.cards.has("sci5")).toBe(true);
+  });
+
+  it("pulls already-visible siblings into the overflow window", () => {
+    const layout = laidOut(WEEK_MIN_CARD_PX * 2);
+    const hidden = layout.pills[0]?.hiddenIds ?? [];
+    expect(hidden).toEqual(expect.arrayContaining(["leet", "tian", "sci2"]));
+    expect(hidden).not.toContain("cursor");
+    const preview = overlapPreviewWindow(
+      afternoon.map((item) => ({
+        id: item.id,
+        start: item.start,
+        end: item.end,
+      })),
+      hidden,
+    );
+    expect(preview.ids).toEqual(
+      expect.arrayContaining(["sci5", "leet", "cursor", "tian", "sci2"]),
+    );
+    expect(preview.start).toBe(at(14, 20));
+    expect(preview.end).toBe(at(17, 30));
   });
 });
