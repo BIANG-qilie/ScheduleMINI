@@ -44,7 +44,7 @@ describe("念念笔记这个名字", () => {
   it("仓库名、包名、identifier、命令、中继地址、公钥、版本都不跟着改", () => {
     const pkg = JSON.parse(text("package.json")) as { name: string; version: string };
     expect(pkg.name).toBe("desktop-schedule-widget");
-    expect(pkg.version).toBe("0.3.7");
+    expect(pkg.version).toBe("0.3.8");
     const tauri = JSON.parse(text("src-tauri/tauri.conf.json")) as {
       identifier: string;
       plugins: { updater: { pubkey: string; endpoints: string[] } };
