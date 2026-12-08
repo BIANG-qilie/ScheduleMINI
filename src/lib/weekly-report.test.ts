@@ -313,9 +313,12 @@ describe("周报列表", () => {
       expect(new Date(`${week.start}T12:00:00`).getDay()).toBe(1);
       expect(new Date(`${week.end}T12:00:00`).getDay()).toBe(0);
     }
-    expect(formatWeekRange(weeks[0])).toBe("11月30日 – 12月6日");
+    expect(formatWeekRange(weeks[0])).toBe("11月30日–12月6日");
     expect(formatWeekRange({ id: "2025-12-29", start: "2025-12-29", end: "2026-01-04" })).toBe(
-      "2025年12月29日 – 2026年1月4日",
+      "2025年12月29日–2026年1月4日",
+    );
+    expect(formatWeekRange({ id: "2026-12-01", start: "2026-12-01", end: "2026-12-07" })).toBe(
+      "12月1日–7日",
     );
   });
 
