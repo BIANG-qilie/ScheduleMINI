@@ -347,6 +347,8 @@ describe("ActivityLedger", () => {
     const deskTab = screen.getByRole("button", { name: "周报" });
     expect(deskTab.closest(".ledger-bind-row")).toBeTruthy();
     expect(deskTab.closest(".ledger-gutter")).toBeNull();
+    expect(document.querySelector(".ledger-desk .ledger-stitches")).toBeNull();
+    expect(document.querySelector(".ledger-desk .ledger-gutter")).not.toBeNull();
     fireEvent.click(deskTab);
     expect(onOpenWeekly).toHaveBeenCalledTimes(1);
     cleanup();
