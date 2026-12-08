@@ -957,8 +957,12 @@ export function buildCoexistenceSharedItemFields(finished: CoexistenceFinished) 
 
 /** 底带阈值：时长达到此时长的块不占列。[拟定] */
 export const OVERLAP_BAND_MIN_MINUTES = 4 * 60;
-/** 周视图一列里卡片的最小宽度。[拟定] */
-export const WEEK_MIN_CARD_PX = 64;
+/**
+ * 周视图卡片的最小宽度。
+ * 1080p 铺满时一周格大约 260px。84px 一格只够三格，
+ * 重叠时留一格给 +N，画出大约 130px 的两列。
+ */
+export const WEEK_MIN_CARD_PX = 84;
 /**
  * 手机日列里卡片的最小宽度。
  * 约 120px，一条里放得下两张可读标题；再挤就收成 +N，不再四张并排截断。
@@ -1004,6 +1008,11 @@ export type OverlapBlock = {
   end: number;
   /** 底带：不占列 */
   band?: boolean;
+  /**
+   * 分列次序：开始和时长都相同时，自己留在更左、更不容易被收进 +N。
+   * 缺省与自己同级，避免旧数据没有归属时打乱原有次序。
+   */
+  owner?: ItemOwner;
 };
 
 export type OverlapCardSlot = {
@@ -1030,11 +1039,22 @@ export type OverlapLayout = {
   hiddenIds: string[];
 };
 
-function sortOverlapBlocks<T extends { id: string; start: number; end: number }>(
-  blocks: T[],
-) {
+function blockDuration(block: { start: number; end: number }) {
+  return block.end - block.start;
+}
+
+/** 自己先于对方和共同。没写归属时与自己同级。 */
+function ownerPackRank(owner?: ItemOwner) {
+  return owner === "partner" || owner === "shared" ? 1 : 0;
+}
+
+function sortOverlapBlocks<T extends OverlapBlock>(blocks: T[]) {
   return [...blocks].sort(
-    (a, b) => a.start - b.start || a.end - b.end || a.id.localeCompare(b.id),
+    (a, b) =>
+      a.start - b.start ||
+      blockDuration(b) - blockDuration(a) ||
+      ownerPackRank(a.owner) - ownerPackRank(b.owner) ||
+      a.id.localeCompare(b.id),
   );
 }
 
@@ -1095,11 +1115,67 @@ function rangesOverlap(
 }
 
 /**
+ * +N 预览的时间窗：从被收起的块开始，把相交的卡片（含已经画在格子里的）都收进来。
+ */
+export function overlapPreviewWindow<T extends { id: string; start: number; end: number }>(
+  blocks: T[],
+  hiddenIds: readonly string[],
+) {
+  const hidden = new Set(hiddenIds);
+  let start = Infinity;
+  let end = -Infinity;
+  for (const block of blocks) {
+    if (!hidden.has(block.id)) continue;
+    start = Math.min(start, block.start);
+    end = Math.max(end, block.end);
+  }
+  const ids: string[] = [];
+  if (!Number.isFinite(start)) return { start: 0, end: 0, ids };
+  const taken = new Set<string>();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const block of blocks) {
+      if (taken.has(block.id)) continue;
+      if (!(block.start < end && start < block.end)) continue;
+      taken.add(block.id);
+      ids.push(block.id);
+      if (block.start < start) {
+        start = block.start;
+        grew = true;
+      }
+      if (block.end > end) {
+        end = block.end;
+        grew = true;
+      }
+    }
+  }
+  return { start, end, ids };
+}
+
+/**
+ * 淡底只留给独自占着这段时间的块。
+ * 与任何其他块相交（含起止完全相同）就改成前景胶囊，交给分列和 +N。
+ * 过夜、多小时但这段里没有别的卡片时，仍保持淡底。
+ */
+export function applySoloWash<T extends OverlapBlock>(blocks: T[]): T[] {
+  return blocks.map((block) => {
+    if (!block.band) return block;
+    const conflict = blocks.some(
+      (other) => other.id !== block.id && rangesOverlap(block, other),
+    );
+    return conflict ? { ...block, band: false } : block;
+  });
+}
+
+/**
  * 前景卡片：分簇、贪心分列，再向右伸到下一张挡住的列。
- * 列宽放不下最小宽度时，只留前 k−1 张，其余收成一颗 +N。
+ * 簇内次序：开始、时长从长到短、自己优先、再按 id。
+ * 列宽放不下最小宽度时，只留前 k−1 列，至少留一列，其余收成一颗 +N。
  * 同一重叠时段只出一颗，即使被收起的几项彼此不再相交。
  * +N 浮在右上角，不占列，留下的卡片仍向右铺满。
  * 未给列宽时不折叠。
+ * 这里仍尊重传入的 band。相交的长条要先经 applySoloWash。
  */
 export function computeOverlapLayout(
   blocks: OverlapBlock[],
@@ -1117,7 +1193,7 @@ export function computeOverlapLayout(
     const unlimited = assignOverlapColumns(group, Number.POSITIVE_INFINITY);
     const overflow = unlimited.usedColumns > limit;
     const packed = overflow
-      ? assignOverlapColumns(group, Math.max(0, limit - 1))
+      ? assignOverlapColumns(group, Math.max(1, limit - 1))
       : unlimited;
     const columnCount = Math.max(1, packed.usedColumns);
     if (packed.hidden.length) {

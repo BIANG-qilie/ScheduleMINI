@@ -45,7 +45,7 @@ describe("周历点击不会最小化窗口", () => {
     Object.defineProperty(HTMLElement.prototype, "clientWidth", {
       configurable: true,
       get() {
-        return 140;
+        return 200;
       },
     });
 

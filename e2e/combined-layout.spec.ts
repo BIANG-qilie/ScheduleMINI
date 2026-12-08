@@ -382,7 +382,7 @@ test.describe("合并后的周历", () => {
     await expect(pill).toHaveText(/^\+\d+$/);
     await pill.click();
     const menu = page.locator(".overlap-menu");
-    await expect(menu.getByText(/这个时段还有 \d+ 项/)).toBeVisible();
+    await expect(menu.locator("[data-overflow-preview]")).toBeVisible();
     const entry = menu.getByRole("button").first();
     const name = (await entry.locator("span.truncate").innerText()).trim();
     expect(name.length).toBeGreaterThan(0);
@@ -493,7 +493,7 @@ test.describe("手机宽", () => {
     expect(Math.round(pillBox!.height)).toBe(18);
     await pill.click();
     const menu = page.locator(".overlap-menu");
-    await expect(menu.getByText(/这个时段还有 \d+ 项/)).toBeVisible();
+    await expect(menu.locator("[data-overflow-preview]")).toBeVisible();
     const entry = menu.getByRole("button").first();
     const name = (await entry.locator("span.truncate").innerText()).trim();
     await entry.click();
