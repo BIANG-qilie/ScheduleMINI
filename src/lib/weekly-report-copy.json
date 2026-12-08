@@ -11,42 +11,42 @@
           {
             "main": "我们的一周",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "我们刚走过的七天",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "这一周的样子",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "写给彼此的一周",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "两人的七天",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "我们的七天小结",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "上周留给我们的痕迹",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "这一周，已写完",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           }
         ]
       },
@@ -57,32 +57,32 @@
           {
             "main": "一起过的那几天",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "有彼此的一周",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "并肩走过的七天",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "同一屋檐下的一周",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "我们都在的七天",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "灯光重叠的一周",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           }
         ]
       },
@@ -93,27 +93,27 @@
           {
             "main": "各自亮着的一周",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "两盏灯都还在的七天",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "我们各自的七天",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "这一周的灯火",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "安静走过的七天",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           }
         ]
       },
@@ -124,22 +124,22 @@
           {
             "main": "排得满满的一周",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "很充实的七天",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "日程很密的一周",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "忙里也有彼此的七天",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           }
         ]
       },
@@ -150,22 +150,22 @@
           {
             "main": "轻轻走过的一周",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "节奏放慢的七天",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "留白也不少的一周",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "慢一点的七天",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           }
         ]
       },
@@ -176,27 +176,27 @@
           {
             "main": "翻开这一周",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "看看我们怎么过的",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "七天，一张纸",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "周报 · 回顾",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           },
           {
             "main": "我们的周记",
             "sub": "{weekStart} — {weekEnd}",
-            "brand": "小日程"
+            "brand": "念念笔记"
           }
         ]
       }
@@ -305,7 +305,7 @@
           },
           {
             "main": "各自的安排填满了七天。",
-            "sub": "同一本小日程，装得下两边。"
+            "sub": "同一本念念笔记，装得下两边。"
           },
           {
             "main": "这一周偏各自，却不散。",
@@ -516,7 +516,7 @@
           },
           {
             "main": "共同是零，关系不是。",
-            "sub": "小日程里，两边都亮着。"
+            "sub": "念念笔记里，两边都亮着。"
           },
           {
             "main": "没有共同小时，仍有共同的本子。",
@@ -951,7 +951,7 @@
           },
           {
             "main": "我们有过真正叠在一起的小时。",
-            "sub": "小日程 · 我们的一周\n{weekStart} — {weekEnd}"
+            "sub": "念念笔记 · 我们的一周\n{weekStart} — {weekEnd}"
           },
           {
             "main": "并肩的部分，写进了这一周。",
@@ -963,7 +963,7 @@
           },
           {
             "main": "这一周最想留下的，是一起的那些小时。",
-            "sub": "小日程"
+            "sub": "念念笔记"
           },
           {
             "main": "灯火重叠的七天。",
@@ -993,7 +993,7 @@
           },
           {
             "main": "短的共同，也留在卡片上。",
-            "sub": "小日程 · 我们的一周"
+            "sub": "念念笔记 · 我们的一周"
           },
           {
             "main": "这一周有过碰面。",
@@ -1015,7 +1015,7 @@
           },
           {
             "main": "各自的光，同一张卡片。",
-            "sub": "小日程 · 我们的一周"
+            "sub": "念念笔记 · 我们的一周"
           },
           {
             "main": "没有叠影，也有并排的七天。",
@@ -1027,7 +1027,7 @@
           },
           {
             "main": "并排的灯火，也够分享。",
-            "sub": "小日程"
+            "sub": "念念笔记"
           },
           {
             "main": "这一周偏各自，仍是我们的。",
@@ -1045,7 +1045,7 @@
           },
           {
             "main": "这一周的味道，像 {tags}。",
-            "sub": "小日程 · 我们的一周"
+            "sub": "念念笔记 · 我们的一周"
           },
           {
             "main": "记得住的部分，和 {tags} 有关。",
@@ -1071,7 +1071,7 @@
           },
           {
             "main": "可分享的回顾，不是清单。",
-            "sub": "小日程"
+            "sub": "念念笔记"
           },
           {
             "main": "一句就够：我们走过了这七天。",
@@ -1087,7 +1087,7 @@
           },
           {
             "main": "送给彼此的七天摘要。",
-            "sub": "小日程 · 我们的一周"
+            "sub": "念念笔记 · 我们的一周"
           },
           {
             "main": "不是成绩单，是合影。",

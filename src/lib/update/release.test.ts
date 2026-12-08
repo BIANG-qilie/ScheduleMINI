@@ -6,7 +6,7 @@ import cargo from "../../../src-tauri/Cargo.toml?raw";
 
 const release = {
   tag_name: "v0.3.0",
-  name: "小日程 0.3.0",
+  name: "念念笔记 0.3.0",
   body: "## 新功能\n- **自动检查更新**\n- 修复 `同步` 问题\n\n**Full Changelog**: https://x",
   html_url: "https://github.com/BIANG-qilie/ScheduleMINI/releases/tag/v0.3.0",
   published_at: "2026-10-20T00:00:00Z",

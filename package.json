@@ -1,7 +1,7 @@
 {
   "name": "desktop-schedule-widget",
   "private": true,
-  "version": "0.3.7",
+  "version": "0.3.8",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
     "test:e2e": "playwright test",
     "test:all": "npm run test && npm run build && npm run test:e2e",
     "sync-relay": "node sync-relay/server.mjs",
+    "bundle:weekly-story": "node scripts/bundle-weekly-story.mjs",
     "smoke:relay": "node scripts/smoke-relay.mjs",
     "version:sync": "node scripts/sync-version.mjs",
     "cli:bundle": "node scripts/build-schedulemini.mjs",

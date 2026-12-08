@@ -1,9 +1,9 @@
 ---
 name: schedulemini
-description: 用本机命令 schedulemini 读写小日程。用户要记一条日程、改日程、看今天或接下来、取消或恢复某一次、写「这一天」、纪念日、倒数日，或查看记录册时使用。日期先按 Asia/Shanghai 写成 YYYY-MM-DD，时间用 HH:mm。给程序看的结果一律加 --json。
+description: 用本机命令 schedulemini 读写念念笔记。用户要记一条日程、改日程、看今天或接下来、取消或恢复某一次、写「这一天」、纪念日、倒数日，或查看记录册时使用。日期先按 Asia/Shanghai 写成 YYYY-MM-DD，时间用 HH:mm。给程序看的结果一律加 --json。
 ---
 
-# 小日程命令
+# 念念笔记命令
 
 先跑 `schedulemini --version`，确认本机命令可用。
 
@@ -69,7 +69,7 @@ schedulemini add ... --dry-run --json
 | 3 | 配置或条目校验失败，磁盘上的配置保持原样 |
 | 4 | 没有这条 id |
 | 5 | 读写或锁失败 |
-| 6 | 还没有配置。先打开一次小日程 |
+| 6 | 还没有配置。先打开一次念念笔记 |
 
 `--json` 时成功对象在 stdout，失败对象在 stderr：`ok`、`timezone`、`exitCode`、`error`。`ok: true` 且退出码 0 才是成功。
 

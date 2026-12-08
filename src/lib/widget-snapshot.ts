@@ -238,7 +238,7 @@ export function renderHomeWidget(
       mode,
       kicker: KICKER[mode],
       empty: true,
-      emptyMessage: "打开小日程，日程会出现在这里",
+      emptyMessage: "打开念念笔记，日程会出现在这里",
       lanes: [],
     };
   }
@@ -247,7 +247,7 @@ export function renderHomeWidget(
       mode,
       kicker: KICKER[mode],
       empty: true,
-      emptyMessage: "打开小日程更新",
+      emptyMessage: "打开念念笔记更新",
       lanes: [],
     };
   }

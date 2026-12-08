@@ -149,11 +149,19 @@ export function earliestReportDay(items: readonly ScheduleItem[]): string | null
 }
 
 export function formatWeekRange(span: WeekSpan) {
+  const dash = "–";
   const startYear = span.start.slice(0, 4);
   const endYear = span.end.slice(0, 4);
-  const start = startYear === endYear ? dayLabel(span.start) : `${startYear}年${dayLabel(span.start)}`;
-  const end = startYear === endYear ? dayLabel(span.end) : `${endYear}年${dayLabel(span.end)}`;
-  return `${start} – ${end}`;
+  if (startYear !== endYear) {
+    return `${startYear}年${dayLabel(span.start)}${dash}${endYear}年${dayLabel(span.end)}`;
+  }
+  const startMonth = span.start.slice(5, 7);
+  const endMonth = span.end.slice(5, 7);
+  if (startMonth !== endMonth) {
+    return `${dayLabel(span.start)}${dash}${dayLabel(span.end)}`;
+  }
+  const endDay = Number(span.end.slice(8, 10));
+  return `${dayLabel(span.start)}${dash}${endDay}日`;
 }
 
 export function weekDates(span: WeekSpan): string[] {

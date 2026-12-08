@@ -516,7 +516,6 @@ export function ActivityLedger({
     return (
       <div className="ledger-desk" data-ledger="desk" data-reduced={reduced ? "true" : "false"}>
         <div className="ledger-bind-row">
-          <Stitches count={13} />
           {onOpenWeekly ? <WeekTab onOpen={onOpenWeekly} /> : null}
         </div>
         <div className="ledger-spread">

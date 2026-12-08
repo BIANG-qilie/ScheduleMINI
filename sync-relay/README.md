@@ -39,3 +39,8 @@ curl -sS https://ejdibhezdfvv.sealosgzg.site/health
 - `PUT /v1/rooms/:code/blobs/:hash` → 存一份邀请码加密的照片块。哈希已存在则 `unchanged`，不改房间代数
 - `GET /v1/rooms/:code/blobs/:hash` → `{ hash, payload }`
 - `PUT /v1/rooms/:code/members/:personId` → 写入该身份切片。可选 `docRev`（明文指纹）：相同则不改房间、不唤醒。不带 `docRev` 的 0.2.2 客户端仍按原样写入。第 3 个不同 personId 返回 `room_full`
+- `GET /v1/rooms/:code/weekly-reports` → 已定稿摘要。请求头 `X-Invite-Code` 必须等于房间码
+- `GET /v1/rooms/:code/weekly-reports/:weekId` → 该周定稿。没有则 404
+- `POST /v1/rooms/:code/weekly-reports/ensure` → body `{ "weekId" }`。没有就解密双方切片并定稿，已有则返回原份
+
+定稿在内存里以邀请码密文存放。邀请码不写入房间字段。地址仍是 `https://ejdibhezdfvv.sealosgzg.site`。

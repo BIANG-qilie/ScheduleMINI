@@ -457,3 +457,40 @@
 .report-week-hours b {
   font-weight: 650;
 }
+.report-list-error {
+  margin: 0 0 8px;
+  color: var(--color-accent);
+  font-size: 13px;
+}
+.report-week-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
+  padding: 8px 2px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.report-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 999px;
+}
+.report-week-row .report-week-range,
+.report-week-just {
+  flex: none;
+}
+.report-week-row .report-week-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -102,13 +102,13 @@ export const heldOutDay = {
       type: 1,
       packageName: "com.desktop.schedule",
       timestamp: heldOutAt(12, 0),
-      label: "小日程",
+      label: "念念笔记",
     },
     {
       type: 2,
       packageName: "com.desktop.schedule",
       timestamp: heldOutAt(12, 20),
-      label: "小日程",
+      label: "念念笔记",
     },
     {
       type: 1,

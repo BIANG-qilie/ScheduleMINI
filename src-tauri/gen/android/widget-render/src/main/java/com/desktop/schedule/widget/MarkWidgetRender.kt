@@ -69,7 +69,7 @@ sealed class MarkFace {
 object MarkWidgetRender {
     const val EMPTY_ANNIVERSARY = "还没有纪念日"
     const val EMPTY_COUNTDOWN = "还没有倒数日"
-    const val STALE = "打开小日程更新"
+    const val STALE = "打开念念笔记更新"
     const val DURING = "进行中"
     private const val DAY_MS = 86_400_000L
 

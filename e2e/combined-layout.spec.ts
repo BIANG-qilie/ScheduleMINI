@@ -296,7 +296,7 @@ test.describe("合并后的周历", () => {
   test("窄列、标尺、虚线、端点相接和 +N", async ({ page }) => {
     await installConfig(page);
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "小日程" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "念念笔记" })).toBeVisible();
     await expect(page.getByText("阿宁", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("阿晚", { exact: true }).first()).toBeVisible();
     await openWeek(page, "10/12 – 10/18");

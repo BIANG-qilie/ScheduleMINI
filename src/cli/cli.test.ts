@@ -96,7 +96,7 @@ describe("schedulemini", () => {
       "--json",
     ]);
     expect(missing.code).toBe(EXIT_UNINITIALIZED);
-    expect(missing.stderr).toContain("先打开一次小日程");
+    expect(missing.stderr).toContain("先打开一次念念笔记");
     expect(() => readFileSync(file)).toThrow();
 
     seed();

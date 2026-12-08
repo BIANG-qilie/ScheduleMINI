@@ -498,7 +498,7 @@ describe("home widget text", () => {
   it("没有快照时是空状态", () => {
     const view = renderHomeWidget(null, "both", new Date(2026, 8, 21, 9, 0, 0));
     expect(view.empty).toBe(true);
-    expect(view.emptyMessage).toBe("打开小日程，日程会出现在这里");
+    expect(view.emptyMessage).toBe("打开念念笔记，日程会出现在这里");
     expect(view.lanes).toEqual([]);
   });
 
@@ -519,6 +519,6 @@ describe("home widget text", () => {
       new Date(2026, 8, 21, 9, 0, 0),
     );
     expect(view.empty).toBe(true);
-    expect(view.emptyMessage).toBe("打开小日程更新");
+    expect(view.emptyMessage).toBe("打开念念笔记更新");
   });
 });

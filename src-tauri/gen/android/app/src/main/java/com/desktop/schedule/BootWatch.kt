@@ -160,7 +160,7 @@ class BootWatch(private val activity: MainActivity) {
         dialogShown = true
         log("give-up")
         AlertDialog.Builder(activity)
-            .setTitle("小日程打不开")
+            .setTitle("念念笔记打不开")
             .setMessage("已经自动重试过，页面还是没有出来。可以再试一次，或重新打开。")
             .setPositiveButton("再试一次") { _, _ ->
                 dialogShown = false

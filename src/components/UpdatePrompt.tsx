@@ -168,7 +168,7 @@ export function UpdatePrompt() {
         )}
         {status === "needs-permission" && (
           <div className="space-y-2 rounded-2xl border border-[var(--color-line)] p-3">
-            <p>需要允许小日程安装未知应用，开启后返回再点「更新」。</p>
+            <p>需要允许念念笔记安装未知应用，开启后返回再点「更新」。</p>
             <Button
               type="button"
               variant="outline"
@@ -210,7 +210,7 @@ export function AboutSection() {
     <section className="mt-5 space-y-2 border-t border-[var(--color-line)] pt-4">
       <h3 className="text-sm font-semibold">关于</h3>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <span>小日程 v{APP_VERSION}</span>
+        <span>念念笔记 v{APP_VERSION}</span>
         <Button
           type="button"
           variant="outline"

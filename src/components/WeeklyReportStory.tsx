@@ -1,19 +1,16 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
-import { partnerFacingName, type AppConfig } from "@/lib/config";
 import { isTauriRuntime } from "@/lib/utils";
 import {
   REPORT_SHARED_COLOR,
-  buildWeeklyStory,
   formatReportHours,
   hoursOf,
-  previewWeek,
   type ReportPageId,
   type StoryPage,
-  type WeekSpan,
   type WeeklyStory,
 } from "@/lib/weekly-report";
-import { readWeeklyReportState, writeWeeklyReportState } from "@/lib/weekly-report-state";
+import type { WeeklyReportCast } from "@/lib/weekly-report-room";
+import { FLIP_CLICK_MS, FLIP_RELEASE_MS, flipCommit } from "@/lib/weekly-report-flip";
 import { WeeklyLamps } from "@/components/WeeklyLamps";
 import "./weekly-report.css";
 
@@ -24,27 +21,6 @@ const ART: Partial<Record<ReportPageId, string>> = {
   signature: "/weekly/monday-light.jpg",
   share: "/weekly/cover.jpg",
 };
-
-function useStory(config: AppConfig, span: WeekSpan) {
-  const [story] = useState(() =>
-    buildWeeklyStory(
-      config.items,
-      span,
-      config.dayOverrides,
-      readWeeklyReportState(),
-      config.gridStartHour,
-    ),
-  );
-  useEffect(() => {
-    const state = readWeeklyReportState();
-    writeWeeklyReportState({
-      ...state,
-      lastViewedWeekId: story.span.id,
-      templateIds: story.templateIds,
-    });
-  }, [story]);
-  return story;
-}
 
 function PageArt({ page }: { page: StoryPage }) {
   if (page.id === "lamps") return null;
@@ -77,7 +53,7 @@ function StorySheet({
         <PageArt page={page} />
         <div className="report-veil" />
         <div className="report-copy report-cover">
-          <p className="report-brand">{page.line.brand || "小日程"}</p>
+          <p className="report-brand">{page.line.brand || "念念笔记"}</p>
           <h2 className="report-title">{page.line.main}</h2>
           <div className="report-seal" />
           <p className="report-date">{sub}</p>
@@ -128,11 +104,11 @@ function StorySheet({
         <div className="report-copy report-share">
           <p className="report-kicker report-kicker-ink">可分享</p>
           <div className="report-poster">
-            <p className="report-kicker">小日程 · 我们的一周</p>
+            <p className="report-kicker">念念笔记 · 我们的一周</p>
             <h2 className="report-title">{page.line.main}</h2>
             {sub ? <p className="report-sub">{sub}</p> : null}
             <div className="report-bar" />
-            <p className="report-brand">小日程</p>
+            <p className="report-brand">念念笔记</p>
             <button type="button" className="report-save" onClick={onSave}>
               保存
             </button>
@@ -174,7 +150,7 @@ async function savePoster(page: StoryPage) {
   ctx.fillRect(0, 0, 1080, 1440);
   ctx.fillStyle = "#9a8d7e";
   ctx.font = "500 36px 'Noto Sans SC', sans-serif";
-  ctx.fillText("小日程 · 我们的一周", 96, 280);
+  ctx.fillText("念念笔记 · 我们的一周", 96, 280);
   ctx.fillStyle = "#1c1612";
   ctx.font = "600 64px 'Noto Serif SC', serif";
   wrapText(ctx, page.line.main, 96, 420, 880, 84);
@@ -186,17 +162,17 @@ async function savePoster(page: StoryPage) {
   ctx.fillRect(96, 980, 72, 6);
   ctx.fillStyle = "#1c1612";
   ctx.font = "600 40px 'Noto Serif SC', serif";
-  ctx.fillText("小日程", 96, 1060);
+  ctx.fillText("念念笔记", 96, 1060);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) return;
-  const file = new File([blob], "小日程-周报.png", { type: "image/png" });
+  const file = new File([blob], "念念笔记-周报.png", { type: "image/png" });
   if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title: "小日程" });
+    await navigator.share({ files: [file], title: "念念笔记" });
     return;
   }
   if (isTauriRuntime()) {
     const path = await save({
-      defaultPath: "小日程-周报.png",
+      defaultPath: "念念笔记-周报.png",
       filters: [{ name: "PNG", extensions: ["png"] }],
     });
     if (!path) return;
@@ -207,7 +183,7 @@ async function savePoster(page: StoryPage) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "小日程-周报.png";
+  link.download = "念念笔记-周报.png";
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -236,27 +212,24 @@ function wrapText(
 }
 
 export function WeeklyReportStory({
-  config,
-  weekId,
+  story,
+  cast,
   onClose,
 }: {
-  config: AppConfig;
-  weekId?: string | null;
+  story: WeeklyStory;
+  cast: WeeklyReportCast;
   onClose: () => void;
 }) {
-  const span = weekId
-    ? { id: weekId, start: weekId, end: shiftEnd(weekId) }
-    : previewWeek(new Date());
-  const story = useStory(config, span);
   const pages = story.pages;
   const [index, setIndex] = useState(0);
   const [turn, setTurn] = useState<{ from: number; to: number; angle: number } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const leafRef = useRef<HTMLDivElement>(null);
+  const turnRef = useRef<{ from: number; to: number; angle: number } | null>(null);
   const drag = useRef<{ x: number; y: number; pointer: number; from: number } | null>(null);
   const frame = useRef(0);
-  const couple = config.couple;
-  const selfName = couple.selfName || "我";
-  const partnerName = partnerFacingName(couple);
+  const selfName = cast.selfName || "我";
+  const partnerName = cast.partnerName || "对方";
   const safeIndex = Math.min(index, Math.max(0, pages.length - 1));
   const current = pages[safeIndex];
 
@@ -271,19 +244,23 @@ export function WeeklyReportStory({
   });
 
   const go = (to: number) => {
-    if (to < 0 || to >= pages.length || to === safeIndex || turn) return;
-    setTurn({ from: safeIndex, to, angle: to > safeIndex ? 180 : 0 });
-    const fromAngle = to > safeIndex ? 180 : 0;
-    const toAngle = to > safeIndex ? 0 : 180;
+    if (to < 0 || to >= pages.length || to === safeIndex || turnRef.current) return;
+    const forward = to > safeIndex;
+    const fromAngle = forward ? 180 : 0;
+    const toAngle = forward ? 0 : 180;
+    turnRef.current = { from: safeIndex, to, angle: fromAngle };
+    setTurn(turnRef.current);
     const started = performance.now();
     const tick = (now: number) => {
-      const t = Math.min(1, (now - started) / 420);
+      const t = Math.min(1, (now - started) / FLIP_CLICK_MS);
       const eased = 1 - (1 - t) ** 3;
-      setTurn({ from: safeIndex, to, angle: fromAngle + (toAngle - fromAngle) * eased });
+      const angle = fromAngle + (toAngle - fromAngle) * eased;
+      if (leafRef.current) leafRef.current.style.transform = `rotateX(${angle}deg)`;
       if (t < 1) {
         frame.current = requestAnimationFrame(tick);
         return;
       }
+      turnRef.current = null;
       setIndex(to);
       setTurn(null);
     };
@@ -310,36 +287,47 @@ export function WeeklyReportStory({
     if (to < 0 || to >= pages.length) return;
     const progress = Math.min(1, distance / 280);
     const angle = forward ? (1 - progress) * 180 : progress * 180;
-    setTurn({ from: state.from, to, angle });
+    const next = { from: state.from, to, angle };
+    const mounted = turnRef.current?.from === state.from && turnRef.current.to === to;
+    turnRef.current = next;
+    if (!mounted) setTurn(next);
+    if (leafRef.current) leafRef.current.style.transform = `rotateX(${angle}deg)`;
   };
 
   const finishDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     const state = drag.current;
     drag.current = null;
     if (!state || event.pointerId !== state.pointer) return;
-    setTurn((currentTurn) => {
-      if (!currentTurn || currentTurn.from !== state.from) return currentTurn;
-      const forward = currentTurn.to > currentTurn.from;
-      const commit = forward ? currentTurn.angle < 110 : currentTurn.angle > 70;
-      if (!commit) return null;
-      const to = currentTurn.to;
-      const fromAngle = currentTurn.angle;
-      const toAngle = forward ? 0 : 180;
-      const started = performance.now();
-      const tick = (now: number) => {
-        const t = Math.min(1, (now - started) / 260);
-        const eased = 1 - (1 - t) ** 3;
-        setTurn({ from: state.from, to, angle: fromAngle + (toAngle - fromAngle) * eased });
-        if (t < 1) {
-          frame.current = requestAnimationFrame(tick);
-          return;
-        }
-        setIndex(to);
-        setTurn(null);
-      };
-      frame.current = requestAnimationFrame(tick);
-      return currentTurn;
-    });
+    const currentTurn = turnRef.current;
+    if (!currentTurn || currentTurn.from !== state.from) {
+      turnRef.current = null;
+      setTurn(null);
+      return;
+    }
+    const forward = currentTurn.to > currentTurn.from;
+    if (!flipCommit(currentTurn.angle, forward)) {
+      turnRef.current = null;
+      setTurn(null);
+      return;
+    }
+    const to = currentTurn.to;
+    const fromAngle = currentTurn.angle;
+    const toAngle = forward ? 0 : 180;
+    const started = performance.now();
+    const release = (now: number) => {
+      const t = Math.min(1, (now - started) / FLIP_RELEASE_MS);
+      const eased = 1 - (1 - t) ** 3;
+      const angle = fromAngle + (toAngle - fromAngle) * eased;
+      if (leafRef.current) leafRef.current.style.transform = `rotateX(${angle}deg)`;
+      if (t < 1) {
+        frame.current = requestAnimationFrame(release);
+        return;
+      }
+      turnRef.current = null;
+      setIndex(to);
+      setTurn(null);
+    };
+    frame.current = requestAnimationFrame(release);
   };
 
   if (!current) return null;
@@ -352,8 +340,8 @@ export function WeeklyReportStory({
     story,
     selfName,
     partnerName,
-    selfColor: couple.selfColor,
-    partnerColor: couple.partnerColor,
+    selfColor: cast.selfColor,
+    partnerColor: cast.partnerColor,
     onSave: () => {
       void savePoster(share);
     },
@@ -365,8 +353,8 @@ export function WeeklyReportStory({
       role="dialog"
       aria-label="周报"
       style={{
-        ["--self-color" as string]: couple.selfColor,
-        ["--partner-color" as string]: couple.partnerColor,
+        ["--self-color" as string]: cast.selfColor,
+        ["--partner-color" as string]: cast.partnerColor,
         ["--shared-color" as string]: REPORT_SHARED_COLOR,
       }}
     >
@@ -391,6 +379,7 @@ export function WeeklyReportStory({
             </div>
             <div className="report-tilt">
               <div
+                ref={leafRef}
                 className="report-leaf"
                 data-report-sheet="leaf"
                 style={{ transform: `rotateX(${turn.angle}deg)` }}
@@ -426,13 +415,4 @@ function pageLabel(id: ReportPageId) {
   if (id === "lamps") return "双灯";
   if (id === "signature") return "签名瞬间";
   return "分享卡";
-}
-
-function shiftEnd(start: string) {
-  const [year, month, day] = start.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day + 6));
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(date.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
 }

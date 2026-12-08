@@ -1,6 +1,6 @@
 # 发版与自动更新
 
-小日程先读 Sealos 国内镜像，镜像失败再读 GitHub Releases。GitHub 仍是唯一真源，签名校验不变。
+念念笔记先读 Sealos 国内镜像，镜像失败再读 GitHub Releases。GitHub 仍是唯一真源，签名校验不变。
 
 | 端 | 来源 | 行为 |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ base64 -w0 schedulemini-release.jks   # macOS: base64 -i schedulemini-release.jk
 1. 改版本号并提交（见上），合入 `main`。
 2. `git tag v0.3.0 && git push origin v0.3.0`。
 3. `Release` workflow 构建 Windows（NSIS/MSI）与 macOS（universal）并发布 Release，附 `latest.json`；随后构建安卓 `ScheduleMINI-<版本>-universal.apk` 上传到同一 Release。五个已有密钥（`MIRROR_S3_ENDPOINT`、`MIRROR_S3_BUCKET`、`MIRROR_PUBLIC_BASE`、`MIRROR_S3_ACCESS_KEY`、`MIRROR_S3_SECRET_KEY`）齐全时，再把这些安装包和签名文件同步到镜像：`schedulemini/v<版本>/` 放文件，`schedulemini/latest.json` 只改下载地址、不动 `signature`，`schedulemini/android-latest.json` 带版本、APK 地址、sha256 和说明。密钥缺了就跳过镜像；密钥在且上传失败，或两个清单的公共缓存头不是短缓存，则这个 job 失败，GitHub Release 本身已经发出来了。
-4. Release 标题由 workflow 从 `package.json` 的 version 拼成「小日程 v${VERSION}」。说明写在 workflow 里（安卓 notes、Windows 与 macOS 的 `releaseBody`，三处同一段），前几行会出现在更新弹窗。GitHub 发布完成后客户端就能检测到；镜像上的两个 json 要等安装包传完才写。
+4. Release 标题由 workflow 从 `package.json` 的 version 拼成「念念笔记 v${VERSION}」。说明写在 workflow 里（安卓 notes、Windows 与 macOS 的 `releaseBody`，三处同一段），前几行会出现在更新弹窗。GitHub 发布完成后客户端就能检测到；镜像上的两个 json 要等安装包传完才写。
 
 ## 清单缓存
 

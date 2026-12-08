@@ -144,7 +144,7 @@ describe("held-out labeled day", () => {
     expect(
       score.shortlist.some((cue) => cue.kind === "app" && cue.label === "Launcher"),
     ).toBe(false);
-    expect(score.shortlist.some((cue) => cue.kind === "app" && cue.label === "小日程")).toBe(
+    expect(score.shortlist.some((cue) => cue.kind === "app" && cue.label === "念念笔记")).toBe(
       false,
     );
     expect(score.lockedConstants).toEqual({

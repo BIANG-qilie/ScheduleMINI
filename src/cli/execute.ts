@@ -139,7 +139,7 @@ export async function execute(argv: string[], io: CliIo): Promise<number> {
     }
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") {
-      return fail(io, globals.json, timezone, EXIT_UNINITIALIZED, "还没有日程配置。先打开一次小日程。");
+      return fail(io, globals.json, timezone, EXIT_UNINITIALIZED, "还没有日程配置。先打开一次念念笔记。");
     }
     if (code === "EACCES" || code === "EPERM" || code === "EROFS") {
       return fail(io, globals.json, timezone, EXIT_IO, "没法读写日程配置");
@@ -1242,7 +1242,7 @@ async function mutate(
   const run = async () => {
     const text = readTextIfExists(file);
     if (text == null) {
-      return fail(io, globals.json, timezone, EXIT_UNINITIALIZED, "还没有日程配置。先打开一次小日程。");
+      return fail(io, globals.json, timezone, EXIT_UNINITIALIZED, "还没有日程配置。先打开一次念念笔记。");
     }
     let raw: Record<string, unknown>;
     try {
@@ -1287,7 +1287,7 @@ async function loadExisting(
   if (text == null) {
     return {
       kind: "err",
-      code: fail(io, json, timezone, EXIT_UNINITIALIZED, "还没有日程配置。先打开一次小日程。"),
+      code: fail(io, json, timezone, EXIT_UNINITIALIZED, "还没有日程配置。先打开一次念念笔记。"),
     };
   }
   try {

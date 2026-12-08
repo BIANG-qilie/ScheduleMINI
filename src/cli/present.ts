@@ -79,7 +79,7 @@ export function formatHumanItem(item: PublicItem) {
     .join("  ");
 }
 
-export const HELP = `schedulemini — 小日程
+export const HELP = `schedulemini — 念念笔记
 
   schedulemini add --title "下午会议" --date 2026-12-01 --start 14:00 --end 15:00 --owner self --tag work --json
   schedulemini add --title "站会" --weekly 1,2,3,4,5 --start 09:30 --end 10:00 --owner self --json

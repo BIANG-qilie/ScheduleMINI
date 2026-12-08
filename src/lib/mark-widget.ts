@@ -61,7 +61,7 @@ export type MarkPin = {
   id: string;
 };
 
-export type MarkEmptyMessage = "还没有纪念日" | "还没有倒数日" | "打开小日程更新";
+export type MarkEmptyMessage = "还没有纪念日" | "还没有倒数日" | "打开念念笔记更新";
 
 export type MarkFace =
   | { kind: "empty"; message: MarkEmptyMessage }
@@ -220,7 +220,7 @@ function countdownFace(item: MarkCountdown, now: Date): MarkFace {
       ownerColor: item.ownerColor,
     };
   }
-  if (item.continues) return { kind: "empty", message: "打开小日程更新" };
+  if (item.continues) return { kind: "empty", message: "打开念念笔记更新" };
   const past = [...windows].reverse().find((window) => window.end <= nowMs);
   const sentence = endedSentenceFromKey(past?.endDate ?? item.fallbackEndDate);
   if (!sentence) return { kind: "empty", message: "还没有倒数日" };

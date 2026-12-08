@@ -412,7 +412,7 @@ describe("mark widget face", () => {
       ],
     });
     const face = renderMarkPin(marks, { kind: "countdown", id: "week" }, new Date(2026, 10, 2, 11, 0, 0));
-    expect(face).toEqual({ kind: "empty", message: "打开小日程更新" });
+    expect(face).toEqual({ kind: "empty", message: "打开念念笔记更新" });
   });
 
   it("fills a missing pin with the short empty sentence", () => {

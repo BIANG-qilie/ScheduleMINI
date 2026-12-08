@@ -9,7 +9,7 @@ export default function App() {
 
   useEffect(() => {
     document.body.classList.toggle("widget-body", view === "widget");
-    document.title = "小日程";
+    document.title = "念念笔记";
   }, [view]);
 
   if (view === "widget") {

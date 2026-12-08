@@ -55,8 +55,8 @@ object WidgetRender {
     private const val INK = "#1C1612"
     private const val FAINT = "#9C8F80"
     private const val FAINT_NIGHT = "#857868"
-    private const val EMPTY_NONE = "打开小日程，日程会出现在这里"
-    private const val EMPTY_STALE = "打开小日程更新"
+    private const val EMPTY_NONE = "打开念念笔记，日程会出现在这里"
+    private const val EMPTY_STALE = "打开念念笔记更新"
     const val IDLE = "空闲"
 
     fun parse(json: String): WidgetSnapshot? {

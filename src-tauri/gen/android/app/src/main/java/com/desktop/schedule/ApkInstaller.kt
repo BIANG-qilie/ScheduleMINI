@@ -58,7 +58,7 @@ class ApkInstaller(private val activity: Activity, private val webView: WebView)
     lastProgress = null
     val id = manager.enqueue(
       DownloadManager.Request(Uri.parse(url))
-        .setTitle("小日程更新")
+        .setTitle("念念笔记更新")
         .setMimeType(APK_MIME)
         .setDestinationUri(Uri.fromFile(file))
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE),

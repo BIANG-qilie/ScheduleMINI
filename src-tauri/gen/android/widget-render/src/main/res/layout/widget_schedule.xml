@@ -61,7 +61,7 @@
             android:fontFamily="serif"
             android:gravity="center_vertical"
             android:lineSpacingMultiplier="1.25"
-            android:text="打开小日程，日程会出现在这里"
+            android:text="打开念念笔记，日程会出现在这里"
             android:textColor="@color/widget_muted"
             android:textSize="15sp"
             android:visibility="gone" />

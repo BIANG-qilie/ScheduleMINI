@@ -33,13 +33,13 @@ jobs:
             exit 0
           fi
           printf '%s\n' \
-            '- 周视图冲突日程并排显示，窄格也至少留一张卡片' \
-            '- 记录册翻页时底页不再跟着缩小' \
-            '- 记录册可看周报，翻页回顾刚结束的一周' \
-            '- 周一早上可收到上周周报通知；装订处也能翻往期周报' \
+            '周报改由中继双方切片定稿，配对后才能看。' \
+            '周报列表改为极简行，桌面记录册中缝无环。' \
+            '手机周报翻页更好翻。' \
+            '应用显示名改为「念念笔记」。' \
             > /tmp/release-notes.md
           gh release create "$TAG" \
-            --title "小日程 v${VERSION}" \
+            --title "念念笔记 v${VERSION}" \
             --target "$GITHUB_SHA" \
             --notes-file /tmp/release-notes.md
       - uses: actions/setup-node@v4
@@ -104,7 +104,7 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           echo "pattern=ScheduleMINI-${VERSION}-[arch][setup][ext]" >> "$GITHUB_OUTPUT"
-          echo "release_name=小日程 v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "release_name=念念笔记 v${VERSION}" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:
@@ -119,10 +119,10 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ${{ steps.names.outputs.release_name }}
           releaseBody: |
-            - 周视图冲突日程并排显示，窄格也至少留一张卡片
-            - 记录册翻页时底页不再跟着缩小
-            - 记录册可看周报，翻页回顾刚结束的一周
-            - 周一早上可收到上周周报通知；装订处也能翻往期周报
+            周报改由中继双方切片定稿，配对后才能看。
+            周报列表改为极简行，桌面记录册中缝无环。
+            手机周报翻页更好翻。
+            应用显示名改为「念念笔记」。
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
@@ -148,7 +148,7 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           echo "pattern=ScheduleMINI-${VERSION}-[arch][setup][ext]" >> "$GITHUB_OUTPUT"
-          echo "release_name=小日程 v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "release_name=念念笔记 v${VERSION}" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -165,10 +165,10 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ${{ steps.names.outputs.release_name }}
           releaseBody: |
-            - 周视图冲突日程并排显示，窄格也至少留一张卡片
-            - 记录册翻页时底页不再跟着缩小
-            - 记录册可看周报，翻页回顾刚结束的一周
-            - 周一早上可收到上周周报通知；装订处也能翻往期周报
+            周报改由中继双方切片定稿，配对后才能看。
+            周报列表改为极简行，桌面记录册中缝无环。
+            手机周报翻页更好翻。
+            应用显示名改为「念念笔记」。
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true

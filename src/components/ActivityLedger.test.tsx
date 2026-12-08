@@ -347,6 +347,8 @@ describe("ActivityLedger", () => {
     const deskTab = screen.getByRole("button", { name: "周报" });
     expect(deskTab.closest(".ledger-bind-row")).toBeTruthy();
     expect(deskTab.closest(".ledger-gutter")).toBeNull();
+    expect(document.querySelector(".ledger-desk .ledger-stitches")).toBeNull();
+    expect(document.querySelector(".ledger-desk .ledger-gutter")).not.toBeNull();
     fireEvent.click(deskTab);
     expect(onOpenWeekly).toHaveBeenCalledTimes(1);
     cleanup();
@@ -367,5 +369,13 @@ describe("ActivityLedger", () => {
     const phoneTab = screen.getByRole("button", { name: "周报" });
     expect(phoneTab.closest(".ledger-binding")).toBeTruthy();
     expect(document.querySelector(".ledger-gutter")).toBeNull();
+  });
+
+  it("不传周报回调时没有周报按钮", () => {
+    renderLedger([], { layout: "desk" });
+    expect(screen.queryByRole("button", { name: "周报" })).toBeNull();
+    cleanup();
+    renderLedger([], { layout: "phone" });
+    expect(screen.queryByRole("button", { name: "周报" })).toBeNull();
   });
 });

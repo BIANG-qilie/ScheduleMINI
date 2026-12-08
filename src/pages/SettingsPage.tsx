@@ -62,6 +62,7 @@ import {
   formatItemSpan,
   formatScheduleScope,
   formatTagLabel,
+  isPaired,
   pairBanner,
   itemCallChannel,
   itemDisplayTitle,
@@ -111,11 +112,16 @@ import {
 import { useNarrow } from "@/lib/use-narrow";
 import { ToolsPages, type ToolsRoute } from "@/components/ToolsPages";
 import { ActivityLedger } from "@/components/ActivityLedger";
-import { WeeklyReportList } from "@/components/WeeklyReportList";
+import { WeeklyReportList, type WeeklyReportRow } from "@/components/WeeklyReportList";
 import { WeeklyReportStory } from "@/components/WeeklyReportStory";
 import { startWeeklyReportLoop, listenForWeeklyReportOpen } from "@/lib/weekly-report-notify";
+import { loadWeeklyReportList, loadWeeklyReportStory } from "@/lib/weekly-report-client";
+import type { WeeklyStory } from "@/lib/weekly-report";
+import type { WeeklyReportCast } from "@/lib/weekly-report-room";
 import {
+  readWeeklyReportState,
   takeWeeklyReportOpenRequest,
+  writeWeeklyReportState,
   WEEKLY_REPORT_OPEN_KEY,
 } from "@/lib/weekly-report-state";
 import {
@@ -300,10 +306,57 @@ export function SettingsPage() {
   const [reportOpen, setReportOpen] = useState(false);
   const [reportWeekId, setReportWeekId] = useState<string | null>(null);
   const [reportListOpen, setReportListOpen] = useState(false);
-  const openReport = (weekId: string) => {
+  const [reportRows, setReportRows] = useState<WeeklyReportRow[]>([]);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportStory, setReportStory] = useState<WeeklyStory | null>(null);
+  const [reportCast, setReportCast] = useState<WeeklyReportCast | null>(null);
+  const openReport = async (weekId: string) => {
+    const current = useConfigStore.getState().config;
+    if (!isPaired(current.couple)) return;
+    const result = await loadWeeklyReportStory({
+      inviteCode: current.couple.inviteCode || "",
+      weekId,
+      baseUrl: current.syncRelayUrl,
+    });
+    if (!result.ok) {
+      setReportError(result.message);
+      setReportOpen(false);
+      setReportListOpen(true);
+      return;
+    }
+    setReportStory(result.story);
+    setReportCast(result.cast);
     setReportWeekId(weekId);
+    setReportError(null);
     setReportOpen(true);
+    writeWeeklyReportState({
+      ...readWeeklyReportState(),
+      lastViewedWeekId: weekId,
+    });
   };
+  useEffect(() => {
+    if (!reportListOpen) return;
+    const current = useConfigStore.getState().config;
+    if (!isPaired(current.couple)) return;
+    let dead = false;
+    void loadWeeklyReportList({
+      inviteCode: current.couple.inviteCode || "",
+      now: new Date(),
+      baseUrl: current.syncRelayUrl,
+    }).then((result) => {
+      if (dead) return;
+      if (result.ok) {
+        setReportRows(result.rows);
+        setReportError(null);
+      } else {
+        setReportRows([]);
+        setReportError(result.message);
+      }
+    });
+    return () => {
+      dead = true;
+    };
+  }, [reportListOpen]);
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsVisible = narrow ? phoneTab === "tools" : toolsOpen;
   const listVisible = toolsVisible && toolsRoute.name === "list";
@@ -446,8 +499,7 @@ export function SettingsPage() {
     let dead = false;
     const open = (weekId: string) => {
       if (dead) return;
-      setReportWeekId(weekId);
-      setReportOpen(true);
+      void openReport(weekId);
     };
     void listenForWeeklyReportOpen(open).then((unlisten) => {
       if (dead) unlisten();
@@ -1158,7 +1210,14 @@ export function SettingsPage() {
               anniversaries={config.anniversaries}
               dayMemories={config.dayMemories}
               onOpen={openActivityTarget}
-              onOpenWeekly={() => setReportListOpen(true)}
+              onOpenWeekly={
+                isPaired(config.couple)
+                  ? () => {
+                      setReportError(null);
+                      setReportListOpen(true);
+                    }
+                  : undefined
+              }
             />
           ) : weekVisible ? (
             <>
@@ -2254,17 +2313,20 @@ export function SettingsPage() {
       </Dialog>
       {reportListOpen ? (
         <WeeklyReportList
-          config={config}
+          rows={reportRows}
+          selfColor={config.couple.selfColor}
+          partnerColor={config.couple.partnerColor}
+          error={reportError}
           layout={narrow ? "phone" : "desk"}
           onClose={() => setReportListOpen(false)}
           onOpenWeek={openReport}
         />
       ) : null}
-      {reportOpen && reportWeekId ? (
+      {reportOpen && reportStory && reportCast ? (
         <WeeklyReportStory
-          key={reportWeekId}
-          config={config}
-          weekId={reportWeekId}
+          key={reportWeekId ?? reportStory.span.id}
+          story={reportStory}
+          cast={reportCast}
           onClose={() => setReportOpen(false)}
         />
       ) : null}

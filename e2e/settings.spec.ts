@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { openList } from "./open-list";
 
-test.describe("小日程设置页", () => {
+test.describe("念念笔记设置页", () => {
   test.use({ timezoneId: "UTC" });
   test("显示品牌与日程区", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "小日程" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "念念笔记" })).toBeVisible();
     await expect(page.getByRole("button", { name: "周视图" })).toBeVisible();
     await expect(page.getByRole("button", { name: "记录册", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "新建日程" })).toBeVisible();

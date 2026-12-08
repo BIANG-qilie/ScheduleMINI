@@ -66,7 +66,7 @@ jobs:
 
           安装包签名：${SIGNING}。
 
-          长按主屏幕，添加小部件，选小日程的「此刻」。放置时选自己、对方或双方，默认双方。点一下打开「此刻」。
+          长按主屏幕，添加小部件，选念念笔记的「此刻」。放置时选自己、对方或双方，默认双方。点一下打开「此刻」。
           EOF
           )
           if gh release view v0.2.2-widget >/dev/null 2>&1; then
@@ -74,7 +74,7 @@ jobs:
           else
             gh release create v0.2.2-widget "ScheduleMINI-${VERSION}-universal.apk" \
               --draft \
-              --title "小日程 ${VERSION} 桌面小组件" \
+              --title "念念笔记 ${VERSION} 桌面小组件" \
               --notes "$NOTES"
           fi
           gh release view v0.2.2-widget --json isDraft,tagName,assets \
