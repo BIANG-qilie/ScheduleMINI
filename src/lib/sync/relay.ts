@@ -1,4 +1,6 @@
 import { normalizeInviteCode } from "@/lib/sync/crypto";
+import type { WeeklyStory } from "@/lib/weekly-report";
+import type { WeeklyReportCast } from "@/lib/weekly-report-room";
 
 export type RelayMember = {
   memberId: string;
@@ -103,7 +105,7 @@ async function request<T>(
   init?: RequestInit,
   baseUrl?: string | null,
 ): Promise<
-  { ok: true; data: T } | { ok: false; error: string; status?: number }
+  { ok: true; data: T } | { ok: false; error: string; status?: number; code?: string }
 > {
   const root = resolveRelayBaseUrl(baseUrl);
   const url = `${root}${path}`;
@@ -124,6 +126,7 @@ async function request<T>(
         ok: false,
         status: res.status,
         error: data.message || `中继返回 ${res.status}`,
+        code: typeof data.error === "string" ? data.error : undefined,
       };
     }
     return { ok: true, data };
@@ -243,6 +246,53 @@ export async function fetchPhotoBlob(
   return request<{ hash: string; payload: string }>(
     `/v1/rooms/${encodeURIComponent(code)}/blobs/${encodeURIComponent(hash)}`,
     undefined,
+    baseUrl,
+  );
+}
+
+export type WeeklyReportSummary = {
+  weekId: string;
+  start: string;
+  end: string;
+  range: string;
+  blurb: string;
+  justEnded: boolean;
+};
+
+export type FinalizedWeeklyReport = {
+  story: WeeklyStory;
+  cast: WeeklyReportCast;
+  range: string;
+  blurb: string;
+};
+
+export async function listWeeklyReports(inviteCode: string, baseUrl?: string | null) {
+  const code = normalizeInviteCode(inviteCode);
+  return request<{ reports?: WeeklyReportSummary[] }>(
+    `/v1/rooms/${encodeURIComponent(code)}/weekly-reports`,
+    { headers: { "X-Invite-Code": code } },
+    baseUrl,
+  );
+}
+
+export async function fetchWeeklyReport(inviteCode: string, weekId: string, baseUrl?: string | null) {
+  const code = normalizeInviteCode(inviteCode);
+  return request<FinalizedWeeklyReport>(
+    `/v1/rooms/${encodeURIComponent(code)}/weekly-reports/${encodeURIComponent(weekId)}`,
+    { headers: { "X-Invite-Code": code } },
+    baseUrl,
+  );
+}
+
+export async function ensureWeeklyReport(inviteCode: string, weekId: string, baseUrl?: string | null) {
+  const code = normalizeInviteCode(inviteCode);
+  return request<FinalizedWeeklyReport>(
+    `/v1/rooms/${encodeURIComponent(code)}/weekly-reports/ensure`,
+    {
+      method: "POST",
+      headers: { "X-Invite-Code": code },
+      body: JSON.stringify({ weekId }),
+    },
     baseUrl,
   );
 }
