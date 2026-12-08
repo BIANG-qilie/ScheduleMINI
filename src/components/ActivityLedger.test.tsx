@@ -370,4 +370,12 @@ describe("ActivityLedger", () => {
     expect(phoneTab.closest(".ledger-binding")).toBeTruthy();
     expect(document.querySelector(".ledger-gutter")).toBeNull();
   });
+
+  it("不传周报回调时没有周报按钮", () => {
+    renderLedger([], { layout: "desk" });
+    expect(screen.queryByRole("button", { name: "周报" })).toBeNull();
+    cleanup();
+    renderLedger([], { layout: "phone" });
+    expect(screen.queryByRole("button", { name: "周报" })).toBeNull();
+  });
 });

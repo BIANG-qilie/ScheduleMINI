@@ -12,5 +12,7 @@ describe("周报翻页不逐帧重画", () => {
     expect(tick).not.toContain("setIndex");
     expect(tick).not.toContain("buildWeeklyStory");
     expect(src).not.toContain("滑动翻页");
+    expect(src).not.toContain("buildWeeklyStory");
+    expect(src).toContain("cast.selfName");
   });
 });

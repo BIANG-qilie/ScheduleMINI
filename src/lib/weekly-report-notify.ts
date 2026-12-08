@@ -1,13 +1,9 @@
 import type { PluginListener } from "@tauri-apps/api/core";
-import type { AppConfig } from "@/lib/config";
+import { isPaired, type AppConfig } from "@/lib/config";
+import { ensureWeeklyReport } from "@/lib/sync/relay";
 import { isTauriRuntime } from "@/lib/utils";
-import {
-  buildWeeklyStory,
-  notifyWeek,
-  previewWeek,
-  shouldNotifyWeek,
-  toastCopy,
-} from "@/lib/weekly-report";
+import { notifyWeek, previewWeek, shouldNotifyWeek, toastCopy, type WeeklyStory } from "@/lib/weekly-report";
+import { weeklyReportErrorMessage } from "@/lib/weekly-report-errors";
 import {
   readWeeklyReportState,
   requestOpenWeeklyReport,
@@ -31,19 +27,36 @@ async function sendToast(title: string, body: string) {
 }
 
 /** 周一 08:00 起，这一周只发一次。看过报告，或已经发过，就不再发。 */
-export async function tickWeeklyReport(config: AppConfig, now = new Date()) {
-  if (!isTauriRuntime()) return;
+export async function tickWeeklyReport(
+  config: AppConfig,
+  now = new Date(),
+  deps?: {
+    ensure: (weekId: string) => Promise<{ ok: true; story: WeeklyStory } | { ok: false; message: string }>;
+    toast: (title: string, body: string) => void;
+    isDesktop: boolean;
+  },
+) {
+  const desktop = deps?.isDesktop ?? isTauriRuntime();
+  if (!desktop) return;
+  if (!isPaired(config.couple) || !config.couple.inviteCode) return;
   const state = readWeeklyReportState();
   const week = shouldNotifyWeek(now, state);
   if (!week) return;
-  const story = buildWeeklyStory(
-    config.items,
-    week,
-    config.dayOverrides,
-    state,
-    config.gridStartHour,
-  );
-  const copy = toastCopy(story);
+  const ensure = deps?.ensure ?? ((weekId: string) =>
+    ensureWeeklyReport(config.couple.inviteCode as string, weekId, config.syncRelayUrl).then((res) => {
+      if (!res.ok) {
+        return { ok: false as const, message: weeklyReportErrorMessage({ status: res.status, code: res.code }) };
+      }
+      return { ok: true as const, story: res.data.story };
+    }));
+  const result = await ensure(week.id);
+  if (!result.ok) return;
+  const copy = toastCopy(result.story);
+  if (deps) {
+    writeWeeklyReportState({ ...readWeeklyReportState(), lastNotifiedWeekId: week.id });
+    deps.toast(copy.title, copy.body);
+    return;
+  }
   writeWeeklyReportState({ ...readWeeklyReportState(), lastNotifiedWeekId: week.id });
   try {
     const sent = await sendToast(copy.title, copy.body);

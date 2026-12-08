@@ -1,19 +1,15 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
-import { partnerFacingName, type AppConfig } from "@/lib/config";
 import { isTauriRuntime } from "@/lib/utils";
 import {
   REPORT_SHARED_COLOR,
-  buildWeeklyStory,
   formatReportHours,
   hoursOf,
-  previewWeek,
   type ReportPageId,
   type StoryPage,
-  type WeekSpan,
   type WeeklyStory,
 } from "@/lib/weekly-report";
-import { readWeeklyReportState, writeWeeklyReportState } from "@/lib/weekly-report-state";
+import type { WeeklyReportCast } from "@/lib/weekly-report-room";
 import { FLIP_CLICK_MS, FLIP_RELEASE_MS, flipCommit } from "@/lib/weekly-report-flip";
 import { WeeklyLamps } from "@/components/WeeklyLamps";
 import "./weekly-report.css";
@@ -25,27 +21,6 @@ const ART: Partial<Record<ReportPageId, string>> = {
   signature: "/weekly/monday-light.jpg",
   share: "/weekly/cover.jpg",
 };
-
-function useStory(config: AppConfig, span: WeekSpan) {
-  const [story] = useState(() =>
-    buildWeeklyStory(
-      config.items,
-      span,
-      config.dayOverrides,
-      readWeeklyReportState(),
-      config.gridStartHour,
-    ),
-  );
-  useEffect(() => {
-    const state = readWeeklyReportState();
-    writeWeeklyReportState({
-      ...state,
-      lastViewedWeekId: story.span.id,
-      templateIds: story.templateIds,
-    });
-  }, [story]);
-  return story;
-}
 
 function PageArt({ page }: { page: StoryPage }) {
   if (page.id === "lamps") return null;
@@ -237,18 +212,14 @@ function wrapText(
 }
 
 export function WeeklyReportStory({
-  config,
-  weekId,
+  story,
+  cast,
   onClose,
 }: {
-  config: AppConfig;
-  weekId?: string | null;
+  story: WeeklyStory;
+  cast: WeeklyReportCast;
   onClose: () => void;
 }) {
-  const span = weekId
-    ? { id: weekId, start: weekId, end: shiftEnd(weekId) }
-    : previewWeek(new Date());
-  const story = useStory(config, span);
   const pages = story.pages;
   const [index, setIndex] = useState(0);
   const [turn, setTurn] = useState<{ from: number; to: number; angle: number } | null>(null);
@@ -257,9 +228,8 @@ export function WeeklyReportStory({
   const turnRef = useRef<{ from: number; to: number; angle: number } | null>(null);
   const drag = useRef<{ x: number; y: number; pointer: number; from: number } | null>(null);
   const frame = useRef(0);
-  const couple = config.couple;
-  const selfName = couple.selfName || "我";
-  const partnerName = partnerFacingName(couple);
+  const selfName = cast.selfName || "我";
+  const partnerName = cast.partnerName || "对方";
   const safeIndex = Math.min(index, Math.max(0, pages.length - 1));
   const current = pages[safeIndex];
 
@@ -370,8 +340,8 @@ export function WeeklyReportStory({
     story,
     selfName,
     partnerName,
-    selfColor: couple.selfColor,
-    partnerColor: couple.partnerColor,
+    selfColor: cast.selfColor,
+    partnerColor: cast.partnerColor,
     onSave: () => {
       void savePoster(share);
     },
@@ -383,8 +353,8 @@ export function WeeklyReportStory({
       role="dialog"
       aria-label="周报"
       style={{
-        ["--self-color" as string]: couple.selfColor,
-        ["--partner-color" as string]: couple.partnerColor,
+        ["--self-color" as string]: cast.selfColor,
+        ["--partner-color" as string]: cast.partnerColor,
         ["--shared-color" as string]: REPORT_SHARED_COLOR,
       }}
     >
@@ -445,13 +415,4 @@ function pageLabel(id: ReportPageId) {
   if (id === "lamps") return "双灯";
   if (id === "signature") return "签名瞬间";
   return "分享卡";
-}
-
-function shiftEnd(start: string) {
-  const [year, month, day] = start.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day + 6));
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(date.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
 }
