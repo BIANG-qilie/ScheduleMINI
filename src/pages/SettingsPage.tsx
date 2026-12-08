@@ -115,6 +115,13 @@ import { WeeklyReportList } from "@/components/WeeklyReportList";
 import { WeeklyReportStory } from "@/components/WeeklyReportStory";
 import { startWeeklyReportLoop, listenForWeeklyReportOpen } from "@/lib/weekly-report-notify";
 import {
+  earliestReportDay,
+  formatWeekRange,
+  reportWeeks,
+  summarizeWeek,
+  weekBlurb,
+} from "@/lib/weekly-report";
+import {
   takeWeeklyReportOpenRequest,
   WEEKLY_REPORT_OPEN_KEY,
 } from "@/lib/weekly-report-state";
@@ -300,6 +307,18 @@ export function SettingsPage() {
   const [reportOpen, setReportOpen] = useState(false);
   const [reportWeekId, setReportWeekId] = useState<string | null>(null);
   const [reportListOpen, setReportListOpen] = useState(false);
+  const reportRows = useMemo(() => {
+    const weeks = reportWeeks(new Date(), earliestReportDay(config.items));
+    return weeks.map((span, index) => {
+      const facts = summarizeWeek(config.items, span, config.dayOverrides, config.gridStartHour);
+      return {
+        weekId: span.id,
+        range: formatWeekRange(span),
+        blurb: weekBlurb(facts),
+        justEnded: index === 0,
+      };
+    });
+  }, [config.items, config.dayOverrides, config.gridStartHour]);
   const openReport = (weekId: string) => {
     setReportWeekId(weekId);
     setReportOpen(true);
@@ -2254,7 +2273,10 @@ export function SettingsPage() {
       </Dialog>
       {reportListOpen ? (
         <WeeklyReportList
-          config={config}
+          rows={reportRows}
+          selfColor={config.couple.selfColor}
+          partnerColor={config.couple.partnerColor}
+          error={null}
           layout={narrow ? "phone" : "desk"}
           onClose={() => setReportListOpen(false)}
           onOpenWeek={openReport}
