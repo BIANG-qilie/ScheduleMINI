@@ -77,7 +77,7 @@ function StorySheet({
         <PageArt page={page} />
         <div className="report-veil" />
         <div className="report-copy report-cover">
-          <p className="report-brand">{page.line.brand || "小日程"}</p>
+          <p className="report-brand">{page.line.brand || "念念笔记"}</p>
           <h2 className="report-title">{page.line.main}</h2>
           <div className="report-seal" />
           <p className="report-date">{sub}</p>
@@ -128,11 +128,11 @@ function StorySheet({
         <div className="report-copy report-share">
           <p className="report-kicker report-kicker-ink">可分享</p>
           <div className="report-poster">
-            <p className="report-kicker">小日程 · 我们的一周</p>
+            <p className="report-kicker">念念笔记 · 我们的一周</p>
             <h2 className="report-title">{page.line.main}</h2>
             {sub ? <p className="report-sub">{sub}</p> : null}
             <div className="report-bar" />
-            <p className="report-brand">小日程</p>
+            <p className="report-brand">念念笔记</p>
             <button type="button" className="report-save" onClick={onSave}>
               保存
             </button>
@@ -174,7 +174,7 @@ async function savePoster(page: StoryPage) {
   ctx.fillRect(0, 0, 1080, 1440);
   ctx.fillStyle = "#9a8d7e";
   ctx.font = "500 36px 'Noto Sans SC', sans-serif";
-  ctx.fillText("小日程 · 我们的一周", 96, 280);
+  ctx.fillText("念念笔记 · 我们的一周", 96, 280);
   ctx.fillStyle = "#1c1612";
   ctx.font = "600 64px 'Noto Serif SC', serif";
   wrapText(ctx, page.line.main, 96, 420, 880, 84);
@@ -186,17 +186,17 @@ async function savePoster(page: StoryPage) {
   ctx.fillRect(96, 980, 72, 6);
   ctx.fillStyle = "#1c1612";
   ctx.font = "600 40px 'Noto Serif SC', serif";
-  ctx.fillText("小日程", 96, 1060);
+  ctx.fillText("念念笔记", 96, 1060);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) return;
-  const file = new File([blob], "小日程-周报.png", { type: "image/png" });
+  const file = new File([blob], "念念笔记-周报.png", { type: "image/png" });
   if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title: "小日程" });
+    await navigator.share({ files: [file], title: "念念笔记" });
     return;
   }
   if (isTauriRuntime()) {
     const path = await save({
-      defaultPath: "小日程-周报.png",
+      defaultPath: "念念笔记-周报.png",
       filters: [{ name: "PNG", extensions: ["png"] }],
     });
     if (!path) return;
@@ -207,7 +207,7 @@ async function savePoster(page: StoryPage) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "小日程-周报.png";
+  link.download = "念念笔记-周报.png";
   link.click();
   URL.revokeObjectURL(url);
 }

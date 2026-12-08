@@ -21,7 +21,7 @@ describe("悬浮窗启动", () => {
     const boot = document.querySelector(".boot-screen");
     expect(boot).toBeTruthy();
     expect(boot?.getAttribute("aria-busy")).toBe("true");
-    expect(boot?.querySelector("h1")?.textContent).toBe("小日程");
+    expect(boot?.querySelector("h1")?.textContent).toBe("念念笔记");
     expect(boot?.querySelector("span")).toBeTruthy();
   });
 });

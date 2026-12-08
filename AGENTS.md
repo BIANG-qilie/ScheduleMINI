@@ -1,8 +1,8 @@
-# Agent 指南（小日程 / ScheduleMINI）
+# Agent 指南（念念笔记 / ScheduleMINI）
 
 ## 产品
 
-- 品牌名：**小日程**（`APP_DISPLAY_NAME`）
+- 品牌名：**念念笔记**（`APP_DISPLAY_NAME`）
 - 技术栈：Tauri 2 + React + TypeScript + Vite + Tailwind
 - 本地优先，无账号 / 云同步
 

@@ -177,7 +177,7 @@ class ScheduleWidgetRemoteViewsTest {
     fun missingSnapshotShowsEmptyState() {
         val text = WidgetRender.render(null, "both", 1_700_000_000_000L)
         assertEquals(true, text.empty)
-        assertEquals("打开小日程，日程会出现在这里", text.emptyMessage)
+        assertEquals("打开念念笔记，日程会出现在这里", text.emptyMessage)
         val context = RuntimeEnvironment.getApplication()
         val views = RemoteViews(context.packageName, R.layout.widget_schedule)
         WidgetRender.bind(views, text)
@@ -186,7 +186,7 @@ class ScheduleWidgetRemoteViewsTest {
         assertEquals(View.VISIBLE, parent.findViewById<View>(R.id.widget_empty).visibility)
         assertEquals(View.GONE, parent.findViewById<View>(R.id.widget_body).visibility)
         assertEquals(
-            "打开小日程，日程会出现在这里",
+            "打开念念笔记，日程会出现在这里",
             parent.findViewById<TextView>(R.id.widget_empty).text.toString(),
         )
     }

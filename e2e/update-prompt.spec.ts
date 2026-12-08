@@ -43,7 +43,7 @@ test.describe("检查更新", () => {
     await dialog.getByRole("button", { name: "跳过此版本" }).click();
     await expect(dialog).toBeHidden();
     await page.reload();
-    await expect(page.getByRole("heading", { name: "小日程" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "念念笔记" })).toBeVisible();
     await expect(page.getByRole("dialog", { name: "发现新版本 v9.0.0" })).toBeHidden();
   });
 
@@ -118,7 +118,7 @@ test.describe("检查更新", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "设置" }).first().click();
     await page.getByRole("tab", { name: "数据" }).click();
-    await expect(page.getByText(`小日程 v${pkg.version}`)).toBeVisible();
+    await expect(page.getByText(`念念笔记 v${pkg.version}`)).toBeVisible();
     await page.getByRole("button", { name: "检查更新" }).click();
     await expect(page.getByRole("status").filter({ hasText: "已是最新版本" })).toBeVisible();
   });

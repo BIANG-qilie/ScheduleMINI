@@ -325,7 +325,7 @@ export const WORK_KIND_META: Record<
     label: "编程",
     primaryLabel: "项目 / 主题",
     secondaryLabel: "语言 / 栈",
-    primaryPlaceholder: "例如：小日程桌面端",
+    primaryPlaceholder: "例如：念念笔记桌面端",
     secondaryPlaceholder: "例如：TypeScript",
     requiredField: "primary",
   },
@@ -1233,7 +1233,7 @@ export function computeOverlapLayout(
 export const CONFIG_VERSION = 1 as const;
 export const CONFIG_FILE_NAME = "config.json";
 export const CONFIG_CHANGED_EVENT = "config-changed";
-export const APP_DISPLAY_NAME = "小日程";
+export const APP_DISPLAY_NAME = "念念笔记";
 
 export const WEEKDAY_LABELS = ["日", "一", "二", "三", "四", "五", "六"] as const;
 

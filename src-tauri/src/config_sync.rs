@@ -306,7 +306,7 @@ pub fn profile_path_line(existing: &str) -> Option<&'static str> {
     if existing.contains(".local/bin") {
         None
     } else {
-        Some("\n# 小日程\nexport PATH=\"$HOME/.local/bin:$PATH\"\n")
+        Some("\n# 念念笔记\nexport PATH=\"$HOME/.local/bin:$PATH\"\n")
     }
 }
 

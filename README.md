@@ -1,4 +1,4 @@
-# 小日程（ScheduleMINI）
+# 念念笔记（ScheduleMINI）
 
 情侣互知桌面小工具：各自写日程，悬浮窗并排看 **我 / 对方** 的 Now 与 Next。本机 JSON 优先，邀请码加密同步。
 

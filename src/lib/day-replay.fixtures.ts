@@ -316,7 +316,7 @@ export const shortlistCases: {
       },
       {
         packageName: selfPkg,
-        label: "小日程",
+        label: "念念笔记",
         start: on26(8, 30),
         end: on26(9, 0),
       },

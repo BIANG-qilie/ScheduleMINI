@@ -15,7 +15,7 @@
     <string name="widget_mark_section_countdown">倒数日</string>
     <string name="widget_mark_empty_anniversary">还没有纪念日</string>
     <string name="widget_mark_empty_countdown">还没有倒数日</string>
-    <string name="widget_mark_stale">打开小日程更新</string>
+    <string name="widget_mark_stale">打开念念笔记更新</string>
     <string name="widget_mark_during">进行中</string>
     <string name="widget_mark_save">放上桌面</string>
     <string name="widget_mark_done">完成</string>

@@ -12,7 +12,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 test.describe("手机宽度", () => {
   test("打开是我与对方的此刻，并带共处", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "小日程" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "念念笔记" })).toBeVisible();
     await expect(page.getByText("此刻", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "我" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "对方" })).toBeVisible();
