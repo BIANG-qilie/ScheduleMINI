@@ -117,13 +117,17 @@ function createDmg() {
     rwPath,
     mountPoint,
   });
+  let detached = false;
   try {
     for (const command of commands) {
       run(command);
+      if (command[0] === "hdiutil" && command[1] === "detach") detached = true;
     }
     console.log(plan.outPath);
   } finally {
-    spawnSync("hdiutil", ["detach", mountPoint, "-force"], { stdio: "inherit" });
+    if (!detached) {
+      spawnSync("hdiutil", ["detach", mountPoint, "-force"], { stdio: "ignore" });
+    }
     rmSync(stagingDir, { recursive: true, force: true });
     rmSync(mountPoint, { recursive: true, force: true });
     rmSync(rwPath, { force: true });
