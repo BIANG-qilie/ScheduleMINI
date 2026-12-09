@@ -1,0 +1,36 @@
+name: Withdraw 0.3.7
+
+# 推送到 cursor/withdraw-037-b2a7 即执行：把 v0.3.7 正式 Release 改为 draft，
+# 并把 Sealos 上两份清单改回 0.3.6。密钥只在 Actions 里。
+# 不构建、不发新版、不改 package.json。
+on:
+  push:
+    branches:
+      - cursor/withdraw-037-b2a7
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: withdraw-037
+  cancel-in-progress: false
+
+jobs:
+  withdraw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Draft v0.3.7 and point mirror manifests at 0.3.6
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.MIRROR_S3_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MIRROR_S3_SECRET_KEY }}
+          MIRROR_S3_ENDPOINT: ${{ secrets.MIRROR_S3_ENDPOINT }}
+          MIRROR_S3_BUCKET: ${{ secrets.MIRROR_S3_BUCKET }}
+          MIRROR_PUBLIC_BASE: ${{ secrets.MIRROR_PUBLIC_BASE }}
+        run: bash scripts/withdraw-037.sh
