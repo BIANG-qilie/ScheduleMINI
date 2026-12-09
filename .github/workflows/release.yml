@@ -174,7 +174,15 @@ jobs:
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
           assetNamePattern: ${{ steps.names.outputs.pattern }}
-          args: --config src-tauri/ci-version.json --target universal-apple-darwin
+          args: --config src-tauri/ci-version.json --target universal-apple-darwin --bundles app
+      - name: Create macOS dmg
+        run: node scripts/macos-dmg.mjs
+      - name: Upload macOS dmg
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          gh release upload "v${VERSION}" "ScheduleMINI-${VERSION}-universal.dmg" --clobber
       - name: Updater manifest is on the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
