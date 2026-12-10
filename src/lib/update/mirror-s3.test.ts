@@ -55,13 +55,45 @@ dec() {
   if [ ! -f "\$f" ]; then
     return 1
   fi
-  local n
-  n=\$(cat "\$f")
-  if [ "\$n" -gt 0 ]; then
-    echo \$((n - 1)) > "\$f"
+  local lock="\${f}.lock"
+  touch "\$lock"
+  if (
+    flock 200
+    n=\$(cat "\$f")
+    if [ "\$n" -gt 0 ]; then
+      echo \$((n - 1)) > "\$f"
+      exit 0
+    fi
+    exit 1
+  ) 200>>"\$lock"; then
     return 0
   fi
   return 1
+}
+
+track_inflight() {
+  local delta="\$1"
+  local lock="\$state/inflight.lock"
+  touch "\$lock"
+  (
+    flock 200
+    n=0
+    max=0
+    if [ -f "\$state/inflight" ]; then
+      n=\$(cat "\$state/inflight")
+    fi
+    n=\$((n + delta))
+    if [ "\$n" -lt 0 ]; then
+      n=0
+    fi
+    printf '%s\\n' "\$n" > "\$state/inflight"
+    if [ -f "\$state/max_inflight" ]; then
+      max=\$(cat "\$state/max_inflight")
+    fi
+    if [ "\$n" -gt "\$max" ]; then
+      printf '%s\\n' "\$n" > "\$state/max_inflight"
+    fi
+  ) 200>>"\$lock"
 }
 
 case "\$sub" in
@@ -100,12 +132,28 @@ case "\$sub" in
     printf 'upload-%s\\n' "\$n"
     ;;
   upload-part)
+    if [ -n "\${FAKE_PART_SLEEP:-}" ]; then
+      track_inflight 1
+    fi
     if dec "\$state/part_fails"; then
+      if [ -n "\${FAKE_PART_SLEEP:-}" ]; then
+        track_inflight -1
+      fi
       echo "simulated part failure" >&2
       exit 1
     fi
     pn="\${opt[--part-number]}"
+    if [ "\${FAKE_SLOW_PART:-}" = "\$pn" ]; then
+      sleep "\${FAKE_SLOW_SECS:-0.2}"
+    fi
+    if [ -n "\${FAKE_PART_SLEEP:-}" ]; then
+      sleep "\$FAKE_PART_SLEEP"
+    fi
     cp "\${opt[--body]}" "\$state/body-part-\$pn"
+    printf '%s\\n' "\$pn" >> "\$state/finish-order"
+    if [ -n "\${FAKE_PART_SLEEP:-}" ]; then
+      track_inflight -1
+    fi
     printf '"etag-%s"\\n' "\$pn"
     ;;
   complete-multipart-upload)
@@ -375,8 +423,12 @@ describe("镜像上传", () => {
       .filter((args) => args.includes("upload-part"))
       .map((args) => argValue(args, "--upload-id"));
     expect(new Set(uploadIds).size).toBe(1);
-    expect(result.stderr).toContain("part 1 of schedulemini/v0.3.7/App.tar.gz failed (attempt 1/3)");
-    expect(result.stderr).not.toContain("part 2 of");
+    const failedParts = [...result.stderr.matchAll(/part (\d+) of \S+ failed \(attempt (\d+)/g)];
+    expect(failedParts).toHaveLength(1);
+    expect(failedParts[0]?.[2]).toBe("1");
+    expect(result.stderr).not.toContain("attempt 2/3");
+    expect(readFileSync(path.join(result.state, "body-part-1")).length).toBeGreaterThan(0);
+    expect(readFileSync(path.join(result.state, "body-part-2")).length).toBeGreaterThan(0);
   });
 
   it("完成请求失败时先重试完成，不重传已经成功的分片", () => {
@@ -403,7 +455,7 @@ describe("镜像上传", () => {
     expect(result.status).not.toBe(0);
     const names = subcommands(result.log);
     expect(names.filter((name) => name === "create-multipart-upload")).toHaveLength(2);
-    expect(names.filter((name) => name === "upload-part")).toHaveLength(4);
+    expect(names.filter((name) => name === "upload-part")).toHaveLength(8);
     expect(names.filter((name) => name === "abort-multipart-upload")).toHaveLength(2);
     expect(names).not.toContain("complete-multipart-upload");
     const aborts = readFileSync(path.join(result.state, "aborts"), "utf8").trim().split("\n");
@@ -550,6 +602,62 @@ printf '%s\\n' "$AWS_MAX_ATTEMPTS"
     expect(config).toContain("request_checksum_calculation = when_required");
     expect(config).not.toContain("super-secret-value");
     expect(config).not.toContain("AKIATEST");
+  });
+
+  it("同一文件的分片同时上传，并发不超过上限，完成清单仍按分片号排序", () => {
+    const started = Date.now();
+    const result = runMirror({
+      key: "schedulemini/v0.3.7/App.tar.gz",
+      body: Buffer.from("12345678901234567890123456789012"),
+      env: {
+        MIRROR_S3_PART_CONCURRENCY: "2",
+        FAKE_PART_SLEEP: "0.25",
+      },
+    });
+    const elapsed = Date.now() - started;
+    expect({ status: result.status, stderr: result.stderr }).toMatchObject({ status: 0 });
+    expect(subcommands(result.log).filter((name) => name === "upload-part")).toHaveLength(4);
+    expect(readFileSync(path.join(result.state, "max_inflight"), "utf8").trim()).toBe("2");
+    expect(elapsed).toBeLessThan(1_400);
+    const parts = JSON.parse(readFileSync(path.join(result.state, "complete.json"), "utf8")).Parts;
+    expect(parts.map((part: { PartNumber: number }) => part.PartNumber)).toEqual([1, 2, 3, 4]);
+    const bodies = [1, 2, 3, 4].map((part) => readFileSync(path.join(result.state, `body-part-${part}`)));
+    expect(Buffer.concat(bodies).equals(Buffer.from("12345678901234567890123456789012"))).toBe(true);
+  });
+
+  it("后完成的分片不会打乱完成清单的顺序", () => {
+    const result = runMirror({
+      key: "schedulemini/v0.3.7/App.tar.gz",
+      body: Buffer.from("abcdefghi"),
+      env: {
+        MIRROR_S3_PART_CONCURRENCY: "2",
+        FAKE_SLOW_PART: "1",
+        FAKE_SLOW_SECS: "0.2",
+      },
+    });
+    expect({ status: result.status, stderr: result.stderr }).toMatchObject({ status: 0 });
+    const finish = readFileSync(path.join(result.state, "finish-order"), "utf8").trim().split("\n");
+    expect(finish[0]).toBe("2");
+    expect(JSON.parse(readFileSync(path.join(result.state, "complete.json"), "utf8")).Parts).toEqual([
+      { ETag: '"etag-1"', PartNumber: 1 },
+      { ETag: '"etag-2"', PartNumber: 2 },
+    ]);
+  });
+
+  it("并发设成 1 时一片失败就不再传后面的片，也不完成缺片上传", () => {
+    const result = runMirror({
+      key: "schedulemini/v0.3.7/App.tar.gz",
+      body: Buffer.from("abcdefghi"),
+      partFails: 100,
+      env: { MIRROR_S3_PART_CONCURRENCY: "1", MIRROR_S3_PART_ATTEMPTS: "2", MIRROR_S3_ATTEMPTS: "1" },
+    });
+    expect(result.status).not.toBe(0);
+    const names = subcommands(result.log);
+    expect(names.filter((name) => name === "upload-part")).toHaveLength(2);
+    expect(names.filter((name) => name === "abort-multipart-upload")).toHaveLength(1);
+    expect(names).not.toContain("complete-multipart-upload");
+    expect(result.stderr).toContain("part 1 of schedulemini/v0.3.7/App.tar.gz failed (attempt 1/2)");
+    expect(result.stderr).not.toContain("part 2 of");
   });
 
   it("密钥为空时失败，并且不把密钥写出来", () => {

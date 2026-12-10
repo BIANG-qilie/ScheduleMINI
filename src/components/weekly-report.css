@@ -6,6 +6,8 @@
   flex-direction: column;
   background: #14100e;
   color: #efe6d8;
+  touch-action: none;
+  overscroll-behavior: none;
   --self-color: #0f766e;
   --partner-color: #a21caf;
   --shared-color: #f3a6a0;
@@ -25,10 +27,32 @@
   padding: 8px 4px;
 }
 
+.report-mute {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: 16px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 8px;
+}
+
+.report-mute svg {
+  width: 18px;
+  height: 18px;
+}
+
 .report-stage {
   position: relative;
   flex: 1;
   min-height: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .report-rest {
@@ -87,6 +111,11 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.report-art {
+  pointer-events: none;
+  -webkit-user-drag: none;
 }
 
 .report-veil {
@@ -338,7 +367,9 @@
   right: 0;
   bottom: 0;
   left: 0;
+  min-height: 50%;
   max-height: 78%;
+  overflow: hidden;
   border-radius: 22px 22px 0 0;
   padding: 10px 16px max(18px, env(safe-area-inset-bottom));
   box-shadow: 0 -12px 40px rgba(28, 22, 18, 0.22);
@@ -487,6 +518,27 @@
 .report-week-row .report-week-range,
 .report-week-just {
   flex: none;
+}
+.report-week-just {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-accent);
+}
+.report-week-just svg {
+  width: 14px;
+  height: 14px;
+}
+.report-week-just-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 .report-week-row .report-week-line {
   min-width: 0;

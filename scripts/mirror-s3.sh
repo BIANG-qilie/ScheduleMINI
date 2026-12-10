@@ -3,18 +3,20 @@
 # 不要在这里打印密钥。
 #
 # 大于一片的文件走分片（create-multipart-upload / upload-part / complete-multipart-upload）。
-# 某一片失败只重传那一片；这一轮分片都失败，或小文件 put-object 失败，整个文件再试。
+# 同一个文件的多个分片同时上传，并发上限默认 4，可用 MIRROR_S3_PART_CONCURRENCY 调整。
+# 某一片失败只重传那一片；任一片最终失败则整文件失败，不完成缺片的 multipart。
+# 这一轮分片都失败，或小文件 put-object 失败，整个文件再试。
 # 每次 aws 调用都有硬超时。套接字无进度则由 cli-read-timeout 提前断开，慢但还在传的分片可以继续。
-# 分片按顺序传，避免慢链路上并发把每一片都拖过超时。
+# 并发有上限，避免慢链路上太多连接同时没进度、每片都撞上读超时。
 #
 # schedulemini/v<版本>/ 下同名且字节数相同的对象跳过，重跑不用再传已经成功的安装包。
 # schedulemini/latest.json 和 schedulemini/android-latest.json 每次覆盖，大小相同也写。
 #
-# 默认：分片 5MiB（S3 非末片下限），数据请求硬超时 1200 秒，head/create/abort 60 秒，
+# 默认：分片 5MiB（S3 非末片下限），同时 4 片，数据请求硬超时 1200 秒，head/create/abort 60 秒，
 # 无进度 120 秒断开，每个分片最多 3 次，每个文件最多 3 次。
-# 可用 MIRROR_S3_PART_SIZE、MIRROR_S3_REQUEST_TIMEOUT、MIRROR_S3_META_TIMEOUT、
-# MIRROR_S3_READ_TIMEOUT、MIRROR_S3_CONNECT_TIMEOUT、MIRROR_S3_PART_ATTEMPTS、
-# MIRROR_S3_ATTEMPTS、MIRROR_S3_RETRY_DELAY 覆盖。
+# 可用 MIRROR_S3_PART_SIZE、MIRROR_S3_PART_CONCURRENCY、MIRROR_S3_REQUEST_TIMEOUT、
+# MIRROR_S3_META_TIMEOUT、MIRROR_S3_READ_TIMEOUT、MIRROR_S3_CONNECT_TIMEOUT、
+# MIRROR_S3_PART_ATTEMPTS、MIRROR_S3_ATTEMPTS、MIRROR_S3_RETRY_DELAY 覆盖。
 #
 # Sealos 对象存储基于 MinIO，上述分片接口是 MinIO 实现的 S3 API。
 # 校验和保持 WHEN_REQUIRED，避免 AWS CLI 默认 CRC32 头被兼容端点拒绝。
@@ -283,12 +285,60 @@ mirror_s3_etag_token() {
   printf '%s' "$etag"
 }
 
+mirror_s3_upload_one_part() {
+  local key="$1" upload_id="$2" part_number="$3" part_file="$4" etag_file="$5"
+  local part_attempts attempt etag token
+  part_attempts=$(mirror_s3_positive_or "${MIRROR_S3_PART_ATTEMPTS:-}" 3)
+  attempt=1
+  while [ "$attempt" -le "$part_attempts" ]; do
+    if etag=$(mirror_s3_upload_part "$key" "$upload_id" "$part_number" "$part_file"); then
+      if ! token=$(mirror_s3_etag_token "$etag"); then
+        echo "mirror: unexpected etag for ${key} part ${part_number}" >&2
+        return 1
+      fi
+      printf '%s\n' "$token" > "$etag_file"
+      return 0
+    fi
+    echo "mirror: part ${part_number} of ${key} failed (attempt ${attempt}/${part_attempts})" >&2
+    if [ "$attempt" -lt "$part_attempts" ]; then
+      mirror_s3_sleep "$attempt"
+    fi
+    attempt=$((attempt + 1))
+  done
+  return 1
+}
+
+# 参数在调用时已经展开。后台函数各自持有自己的分片号，避免循环变量串片。
+mirror_s3_upload_one_part_locked() {
+  local slot_file="$1"
+  shift
+  (
+    flock 9
+    mirror_s3_upload_one_part "$@"
+  ) 9>>"$slot_file"
+}
+
 mirror_s3_upload_parts() {
   local key="$1" file="$2" upload_id="$3" parts_file="$4" work="$5" part_size="$6"
-  local part_number=1 first=1 part_bytes part_file etag attempt part_attempts token
-  part_attempts=$(mirror_s3_positive_or "${MIRROR_S3_PART_ATTEMPTS:-}" 3)
-  printf '%s' '{"Parts":[' > "$parts_file"
-  while true; do
+  local size part_count part_number concurrency part_file part_bytes token first
+  local slot=0 failed=0 pid status=0
+  local -a pids=()
+  size=$(mirror_s3_file_size "$file")
+  if [ "$size" -le 0 ]; then
+    echo "mirror: no parts produced for ${key}" >&2
+    return 1
+  fi
+  part_count=$(( (size + part_size - 1) / part_size ))
+  concurrency=$(mirror_s3_positive_or "${MIRROR_S3_PART_CONCURRENCY:-}" 4)
+  if ! command -v flock >/dev/null 2>&1; then
+    concurrency=1
+  fi
+  if [ "$concurrency" -gt "$part_count" ]; then
+    concurrency=$part_count
+  fi
+
+  part_number=1
+  while [ "$part_number" -le "$part_count" ]; do
     part_file="${work}/part-${part_number}"
     if ! dd if="$file" of="$part_file" bs="$part_size" skip="$((part_number - 1))" count=1 status=none; then
       echo "mirror: could not read part ${part_number} of ${key}" >&2
@@ -296,28 +346,57 @@ mirror_s3_upload_parts() {
     fi
     part_bytes=$(mirror_s3_file_size "$part_file")
     if [ "$part_bytes" -eq 0 ]; then
-      rm -f "$part_file"
-      break
-    fi
-    echo "mirror: ${key} part ${part_number} (${part_bytes} bytes)" >&2
-    etag=""
-    attempt=1
-    while [ "$attempt" -le "$part_attempts" ]; do
-      if etag=$(mirror_s3_upload_part "$key" "$upload_id" "$part_number" "$part_file"); then
-        break
-      fi
-      etag=""
-      echo "mirror: part ${part_number} of ${key} failed (attempt ${attempt}/${part_attempts})" >&2
-      if [ "$attempt" -lt "$part_attempts" ]; then
-        mirror_s3_sleep "$attempt"
-      fi
-      attempt=$((attempt + 1))
-    done
-    if [ -z "$etag" ]; then
+      echo "mirror: empty part ${part_number} of ${key}" >&2
       return 1
     fi
-    if ! token=$(mirror_s3_etag_token "$etag"); then
-      echo "mirror: unexpected etag for ${key} part ${part_number}" >&2
+    echo "mirror: ${key} part ${part_number} (${part_bytes} bytes)" >&2
+    part_number=$((part_number + 1))
+  done
+
+  if [ "$concurrency" -eq 1 ]; then
+    part_number=1
+    while [ "$part_number" -le "$part_count" ]; do
+      if ! mirror_s3_upload_one_part "$key" "$upload_id" "$part_number" \
+        "${work}/part-${part_number}" "${work}/etag-${part_number}"; then
+        return 1
+      fi
+      part_number=$((part_number + 1))
+    done
+  else
+    part_number=1
+    while [ "$part_number" -le "$part_count" ]; do
+      slot=$(( (part_number - 1) % concurrency ))
+      mirror_s3_upload_one_part_locked "${work}/slot-${slot}" \
+        "$key" "$upload_id" "$part_number" \
+        "${work}/part-${part_number}" "${work}/etag-${part_number}" &
+      pids+=("$!")
+      part_number=$((part_number + 1))
+    done
+    for pid in "${pids[@]}"; do
+      set +e
+      wait "$pid"
+      status=$?
+      set -e
+      if [ "$status" -ne 0 ]; then
+        failed=1
+      fi
+    done
+    if [ "$failed" -ne 0 ]; then
+      return 1
+    fi
+  fi
+
+  printf '%s' '{"Parts":[' > "$parts_file"
+  first=1
+  part_number=1
+  while [ "$part_number" -le "$part_count" ]; do
+    if [ ! -s "${work}/etag-${part_number}" ]; then
+      echo "mirror: missing etag for ${key} part ${part_number}" >&2
+      return 1
+    fi
+    token=$(tr -d '[:space:]' < "${work}/etag-${part_number}")
+    if [ -z "$token" ]; then
+      echo "mirror: missing etag for ${key} part ${part_number}" >&2
       return 1
     fi
     if [ "$first" -eq 0 ]; then
