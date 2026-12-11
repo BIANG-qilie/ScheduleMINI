@@ -94,8 +94,8 @@ jobs:
 
       - name: Verify APK
         env:
-          EXPECT_VERSION_CODE: "2028"
-          EXPECT_VERSION_NAME: "0.3.4"
+          EXPECT_VERSION_CODE: "2032"
+          EXPECT_VERSION_NAME: "0.3.8"
         run: |
           set -euo pipefail
           APK=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
@@ -116,13 +116,13 @@ jobs:
             exit 1
           fi
           curl -fsSL -o /tmp/prod.apk \
-            "https://github.com/BIANG-qilie/ScheduleMINI/releases/download/v0.3.4/ScheduleMINI-0.3.4-universal.apk"
+            "https://github.com/BIANG-qilie/ScheduleMINI/releases/download/v0.3.8/ScheduleMINI-0.3.8-universal.apk"
           "$ANDROID_BUILD_TOOLS/apksigner" verify --print-certs /tmp/prod.apk | tee /tmp/prod-certs.txt
           try=$(sed -n "s/^Signer #1 certificate SHA-256 digest: //p" /tmp/certs.txt | head -1)
           prod=$(sed -n "s/^Signer #1 certificate SHA-256 digest: //p" /tmp/prod-certs.txt | head -1)
           test -n "$try"
           test "$try" = "$prod"
-          echo "signer matches v0.3.4 production APK"
+          echo "signer matches v0.3.8 production APK"
           OUT="ScheduleMINI-${EXPECT_VERSION_NAME}-tryout-${{ steps.src.outputs.short }}.apk"
           cp "$APK" "$OUT"
           echo "apk=$OUT" >> "$GITHUB_OUTPUT"
@@ -132,6 +132,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: schedulemini-tryout-${{ steps.src.outputs.short }}
-          path: ScheduleMINI-0.3.4-tryout-${{ steps.src.outputs.short }}.apk
+          path: ${{ steps.verify.outputs.apk }}
           if-no-files-found: error
           retention-days: 7
