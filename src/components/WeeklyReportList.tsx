@@ -1,4 +1,6 @@
+import { Clock } from "lucide-react";
 import { REPORT_SHARED_COLOR } from "@/lib/weekly-report";
+import { unlockWeeklyReportAudio } from "@/lib/weekly-report-audio";
 import "./weekly-report.css";
 
 export type WeeklyReportRow = {
@@ -41,13 +43,21 @@ export function WeeklyReportList({
               key={row.weekId}
               type="button"
               className="report-week-row"
-              onClick={() => onOpenWeek(row.weekId)}
+              onClick={() => {
+                unlockWeeklyReportAudio();
+                onOpenWeek(row.weekId);
+              }}
             >
               <i className="report-dot" style={{ background: selfColor }} />
               <i className="report-dot" style={{ background: partnerColor }} />
               <i className="report-dot" style={{ background: REPORT_SHARED_COLOR }} />
               <span className="report-week-range">{row.range}</span>
-              {row.justEnded ? <span className="report-week-just">刚结束</span> : null}
+              {row.justEnded ? (
+                <span className="report-week-just">
+                  <Clock aria-hidden="true" />
+                  <span className="report-week-just-text">刚结束</span>
+                </span>
+              ) : null}
               <span className="report-week-line">{row.blurb}</span>
             </button>
           ))}

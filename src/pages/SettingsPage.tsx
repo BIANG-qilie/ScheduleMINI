@@ -116,6 +116,7 @@ import { WeeklyReportList, type WeeklyReportRow } from "@/components/WeeklyRepor
 import { WeeklyReportStory } from "@/components/WeeklyReportStory";
 import { startWeeklyReportLoop, listenForWeeklyReportOpen } from "@/lib/weekly-report-notify";
 import { loadWeeklyReportList, loadWeeklyReportStory } from "@/lib/weekly-report-client";
+import { unlockWeeklyReportAudio } from "@/lib/weekly-report-audio";
 import type { WeeklyStory } from "@/lib/weekly-report";
 import type { WeeklyReportCast } from "@/lib/weekly-report-room";
 import {
@@ -311,6 +312,7 @@ export function SettingsPage() {
   const [reportStory, setReportStory] = useState<WeeklyStory | null>(null);
   const [reportCast, setReportCast] = useState<WeeklyReportCast | null>(null);
   const openReport = async (weekId: string) => {
+    unlockWeeklyReportAudio();
     const current = useConfigStore.getState().config;
     if (!isPaired(current.couple)) return;
     const result = await loadWeeklyReportStory({

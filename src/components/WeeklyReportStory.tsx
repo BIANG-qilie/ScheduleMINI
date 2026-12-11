@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Volume2, VolumeX } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { isTauriRuntime } from "@/lib/utils";
+import { startWeeklyReportMusic, type WeeklyMusic } from "@/lib/weekly-report-audio";
 import {
   REPORT_SHARED_COLOR,
   formatReportHours,
@@ -223,11 +225,15 @@ export function WeeklyReportStory({
   const pages = story.pages;
   const [index, setIndex] = useState(0);
   const [turn, setTurn] = useState<{ from: number; to: number; angle: number } | null>(null);
+  const [muted, setMuted] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const leafRef = useRef<HTMLDivElement>(null);
   const turnRef = useRef<{ from: number; to: number; angle: number } | null>(null);
-  const drag = useRef<{ x: number; y: number; pointer: number; from: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; pointer: number; from: number; active: boolean } | null>(null);
   const frame = useRef(0);
+  const detachDrag = useRef<(() => void) | null>(null);
+  const musicRef = useRef<WeeklyMusic | null>(null);
+  const mutedRef = useRef(false);
   const selfName = cast.selfName || "我";
   const partnerName = cast.partnerName || "对方";
   const safeIndex = Math.min(index, Math.max(0, pages.length - 1));
@@ -267,67 +273,118 @@ export function WeeklyReportStory({
     frame.current = requestAnimationFrame(tick);
   };
 
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  useEffect(() => {
+    const music = startWeeklyReportMusic(story.facts);
+    musicRef.current = music;
+    if (mutedRef.current) music.setMuted(true);
+    return () => {
+      music.stop();
+      if (musicRef.current === music) musicRef.current = null;
+    };
+  }, [story]);
+
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      detachDrag.current?.();
+    },
+    [],
+  );
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (turn || (event.target as HTMLElement).closest("button")) return;
-    drag.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId, from: safeIndex };
-  };
-
-  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const state = drag.current;
-    if (!state || event.pointerId !== state.pointer) return;
-    const dx = event.clientX - state.x;
-    const dy = event.clientY - state.y;
-    if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
-    const vertical = Math.abs(dy) >= Math.abs(dx);
-    const forward = vertical ? dy < 0 : dx < 0;
-    const distance = vertical ? Math.abs(dy) : Math.abs(dx);
-    const to = forward ? state.from + 1 : state.from - 1;
-    if (to < 0 || to >= pages.length) return;
-    const progress = Math.min(1, distance / 280);
-    const angle = forward ? (1 - progress) * 180 : progress * 180;
-    const next = { from: state.from, to, angle };
-    const mounted = turnRef.current?.from === state.from && turnRef.current.to === to;
-    turnRef.current = next;
-    if (!mounted) setTurn(next);
-    if (leafRef.current) leafRef.current.style.transform = `rotateX(${angle}deg)`;
-  };
-
-  const finishDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const state = drag.current;
-    drag.current = null;
-    if (!state || event.pointerId !== state.pointer) return;
-    const currentTurn = turnRef.current;
-    if (!currentTurn || currentTurn.from !== state.from) {
-      turnRef.current = null;
-      setTurn(null);
-      return;
+    if (turnRef.current || drag.current) return;
+    if ((event.target as HTMLElement).closest("button")) return;
+    const pointer = event.pointerId;
+    const stage = event.currentTarget;
+    drag.current = { x: event.clientX, y: event.clientY, pointer, from: safeIndex, active: false };
+    try {
+      stage.setPointerCapture(pointer);
+    } catch {
+      /* WebView 拒绝捕获时，document 上的监听仍在 */
     }
-    const forward = currentTurn.to > currentTurn.from;
-    if (!flipCommit(currentTurn.angle, forward)) {
-      turnRef.current = null;
-      setTurn(null);
-      return;
-    }
-    const to = currentTurn.to;
-    const fromAngle = currentTurn.angle;
-    const toAngle = forward ? 0 : 180;
-    const started = performance.now();
-    const release = (now: number) => {
-      const t = Math.min(1, (now - started) / FLIP_RELEASE_MS);
-      const eased = 1 - (1 - t) ** 3;
-      const angle = fromAngle + (toAngle - fromAngle) * eased;
-      if (leafRef.current) leafRef.current.style.transform = `rotateX(${angle}deg)`;
-      if (t < 1) {
-        frame.current = requestAnimationFrame(release);
+    const releaseCapture = () => {
+      try {
+        if (typeof stage.hasPointerCapture !== "function" || stage.hasPointerCapture(pointer)) {
+          stage.releasePointerCapture(pointer);
+        }
+      } catch {
+        /* 没捕获到时有的实现会抛 */
+      }
+    };
+    const move = (ev: PointerEvent) => {
+      const state = drag.current;
+      if (!state || ev.pointerId !== state.pointer) return;
+      const dx = ev.clientX - state.x;
+      const dy = ev.clientY - state.y;
+      if (!state.active) {
+        if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+        state.active = true;
+      }
+      if (ev.cancelable) ev.preventDefault();
+      const vertical = Math.abs(dy) >= Math.abs(dx);
+      const forward = vertical ? dy < 0 : dx < 0;
+      const distance = vertical ? Math.abs(dy) : Math.abs(dx);
+      const to = forward ? state.from + 1 : state.from - 1;
+      if (to < 0 || to >= pages.length) {
+        if (turnRef.current) {
+          turnRef.current = null;
+          setTurn(null);
+          if (leafRef.current) leafRef.current.style.transform = "";
+        }
         return;
       }
-      turnRef.current = null;
-      setIndex(to);
-      setTurn(null);
+      const progress = Math.min(1, distance / 280);
+      const angle = forward ? (1 - progress) * 180 : progress * 180;
+      const next = { from: state.from, to, angle };
+      const mounted = turnRef.current?.from === state.from && turnRef.current.to === to;
+      turnRef.current = next;
+      if (!mounted) setTurn(next);
+      if (leafRef.current) leafRef.current.style.transform = `rotateX(${angle}deg)`;
     };
-    frame.current = requestAnimationFrame(release);
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointer) return;
+      const state = drag.current;
+      detach();
+      drag.current = null;
+      const currentTurn = turnRef.current;
+      if (!state?.active || !currentTurn || currentTurn.from !== state.from) {
+        turnRef.current = null;
+        setTurn(null);
+        return;
+      }
+      const forward = currentTurn.to > currentTurn.from;
+      const commit = flipCommit(currentTurn.angle, forward);
+      const fromAngle = currentTurn.angle;
+      const toAngle = commit ? (forward ? 0 : 180) : forward ? 180 : 0;
+      const commitTo = commit ? currentTurn.to : null;
+      cancelAnimationFrame(frame.current);
+      const started = performance.now();
+      const release = (now: number) => {
+        const t = Math.min(1, (now - started) / FLIP_RELEASE_MS);
+        const eased = 1 - (1 - t) ** 3;
+        const angle = fromAngle + (toAngle - fromAngle) * eased;
+        if (leafRef.current) leafRef.current.style.transform = `rotateX(${angle}deg)`;
+        if (t < 1) {
+          frame.current = requestAnimationFrame(release);
+          return;
+        }
+        turnRef.current = null;
+        if (commitTo != null) setIndex(commitTo);
+        setTurn(null);
+      };
+      frame.current = requestAnimationFrame(release);
+    };
+    const detach = () => {
+      releaseCapture();
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
+      if (detachDrag.current === detach) detachDrag.current = null;
+    };
+    detachDrag.current = detach;
+    document.addEventListener("pointermove", move, { passive: false });
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
   };
 
   if (!current) return null;
@@ -361,14 +418,21 @@ export function WeeklyReportStory({
       <button type="button" className="report-close" onClick={onClose}>
         关闭
       </button>
-      <div
-        ref={stageRef}
-        className="report-stage"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={finishDrag}
-        onPointerCancel={finishDrag}
+      <button
+        type="button"
+        className="report-mute"
+        aria-label={muted ? "开声音" : "静音"}
+        aria-pressed={muted}
+        onClick={() => {
+          const next = !mutedRef.current;
+          mutedRef.current = next;
+          setMuted(next);
+          musicRef.current?.setMuted(next);
+        }}
       >
+        {muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
+      </button>
+      <div ref={stageRef} className="report-stage" onPointerDown={onPointerDown}>
         <div className={turn ? "report-rest report-rest-quiet" : "report-rest"}>
           <StorySheet page={current} {...sheetProps} />
         </div>
