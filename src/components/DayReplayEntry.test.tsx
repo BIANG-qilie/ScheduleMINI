@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DayReplayEntry } from "@/components/DayReplayEntry";
@@ -11,6 +11,12 @@ import { on26 } from "@/lib/day-replay.fixtures";
 afterEach(() => {
   cleanup();
 });
+
+function choice(group: string, name: string) {
+  return within(screen.getByRole("group", { name: group })).getByRole("button", {
+    name,
+  });
+}
 
 describe("DayReplayEntry", () => {
   it("shows no UI when the Android bridge is missing", () => {
@@ -85,9 +91,7 @@ describe("DayReplayEntry", () => {
     expect((screen.getByLabelText("微信的标题") as HTMLInputElement).value).toBe(
       "微信",
     );
-    expect((screen.getByLabelText("微信的标签") as HTMLSelectElement).value).toBe(
-      "other",
-    );
+    expect(choice("微信的标签", "其他").getAttribute("aria-pressed")).toBe("true");
 
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "下一条" }));
@@ -96,7 +100,7 @@ describe("DayReplayEntry", () => {
     await user.click(screen.getByRole("button", { name: "上一条" }));
     expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
 
-    await user.selectOptions(screen.getByLabelText("微信的标签"), "social");
+    await user.click(choice("微信的标签", "社交"));
     await user.click(screen.getByRole("button", { name: "记下勾选的" }));
     expect(onCommit).toHaveBeenCalledTimes(1);
     const drafts = onCommit.mock.calls[0][0] as Record<string, unknown>[];
@@ -187,7 +191,7 @@ describe("DayReplayEntry", () => {
         trigger={null}
       />,
     );
-    await user.selectOptions(screen.getByLabelText("微信的标签"), "life");
+    await user.click(choice("微信的标签", "生活"));
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "记下勾选的" }));
     expect(memory.get(APP_TAG_MEMORY_KEY)).toBeUndefined();
@@ -318,15 +322,25 @@ describe("DayReplayEntry", () => {
         bridge={{ readDay }}
         storage={storage}
         trigger={null}
+        couple={{ selfColor: "#13579b", partnerColor: "#445566" }}
       />,
     );
-    expect((screen.getByLabelText("王者荣耀的归属") as HTMLSelectElement).value).toBe(
-      "self",
+    expect(choice("王者荣耀的归属", "自己的").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("dialog").style.getPropertyValue("--owner-theme")).toBe(
+      "#13579b",
     );
-    expect(screen.queryByLabelText("王者荣耀的平台")).toBeNull();
-    await user.selectOptions(screen.getByLabelText("王者荣耀的标签"), "game");
-    await user.selectOptions(screen.getByLabelText("王者荣耀的平台"), "mobile");
-    await user.selectOptions(screen.getByLabelText("王者荣耀的归属"), "partner");
+    expect(screen.queryByRole("group", { name: "王者荣耀的平台" })).toBeNull();
+    await user.click(choice("王者荣耀的标签", "娱乐"));
+    await user.click(choice("王者荣耀的平台", "手游"));
+    await user.click(choice("王者荣耀的归属", "对方的"));
+    expect(screen.getByRole("dialog").style.getPropertyValue("--owner-theme")).toBe(
+      "#445566",
+    );
+    await user.click(choice("王者荣耀的归属", "共同的"));
+    expect(screen.getByRole("dialog").style.getPropertyValue("--owner-theme")).toBe(
+      "#e2447a",
+    );
+    await user.click(choice("王者荣耀的归属", "对方的"));
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "记下勾选的" }));
     expect(onCommit.mock.calls[0]?.[0]?.[0]).toMatchObject({
@@ -352,17 +366,18 @@ describe("DayReplayEntry", () => {
         bridge={{ readDay }}
         storage={storage}
         trigger={null}
+        couple={{ selfColor: "#13579b", partnerColor: "#445566" }}
       />,
     );
-    expect((screen.getByLabelText("王者荣耀的标签") as HTMLSelectElement).value).toBe(
-      "game",
+    expect(choice("王者荣耀的标签", "娱乐").getAttribute("aria-pressed")).toBe("true");
+    expect(choice("王者荣耀的平台", "手游").getAttribute("aria-pressed")).toBe("true");
+    expect(choice("王者荣耀的归属", "对方的").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("dialog").style.getPropertyValue("--owner-theme")).toBe(
+      "#445566",
     );
-    expect((screen.getByLabelText("王者荣耀的平台") as HTMLSelectElement).value).toBe(
-      "mobile",
-    );
-    expect((screen.getByLabelText("王者荣耀的归属") as HTMLSelectElement).value).toBe(
-      "partner",
-    );
+    expect(screen.queryByText("工作类型")).toBeNull();
+    expect(screen.queryByLabelText("出发地")).toBeNull();
+    expect(screen.queryByText("通话渠道")).toBeNull();
   });
 
   it("drops the current app from the shortlist after it is blocked", async () => {

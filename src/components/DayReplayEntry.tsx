@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Ban, Check, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { AppBlocklistPage } from "@/components/AppBlocklistPage";
+import {
+  OwnerChoices,
+  PlatformChoices,
+  TagChoices,
+} from "@/components/ChoiceTiles";
 import {
   readCallAllowlist,
   type KeyValueStore,
@@ -19,14 +25,13 @@ import {
   rememberReplayMarks,
 } from "@/lib/replay-marks";
 import {
+  DEFAULT_PARTNER_COLOR,
+  DEFAULT_SELF_COLOR,
   formatDateKey,
-  formatTagLabel,
-  GAME_PLATFORM_OPTIONS,
-  SCHEDULE_TAG_OPTIONS,
   type GamePlatform,
   type ItemOwner,
-  type ScheduleTag,
 } from "@/lib/config";
+import { ownerThemeStyle } from "@/lib/owner-theme";
 import {
   buildShortReplayCues,
   confirmReplayDrafts,
@@ -53,12 +58,6 @@ type RowState = ReplaySelection & {
   owner: ItemOwner;
   gamePlatform: GamePlatform | "";
 };
-
-const OWNER_OPTIONS: { id: ItemOwner; label: string }[] = [
-  { id: "self", label: "自己的" },
-  { id: "partner", label: "对方的" },
-  { id: "shared", label: "共同的" },
-];
 
 function cueKey(cue: ReplayCue) {
   if (cue.kind === "call") return `call:${cue.start}:${cue.end}`;
@@ -113,6 +112,7 @@ type Props = {
   storage?: KeyValueStore;
   scheduleItems?: readonly ScheduleOnceSource[];
   existingOnce?: readonly ExistingOnceSpan[];
+  couple?: { selfColor: string; partnerColor: string };
   /** 受控打开；与 trigger 二选一即可 */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -126,6 +126,10 @@ export function DayReplayEntry({
   storage,
   scheduleItems,
   existingOnce,
+  couple = {
+    selfColor: DEFAULT_SELF_COLOR,
+    partnerColor: DEFAULT_PARTNER_COLOR,
+  },
   open: openProp,
   onOpenChange,
   trigger = "text",
@@ -351,7 +355,8 @@ export function DayReplayEntry({
         }}
         title="补录日程"
         description="对照手机记录，勾选要留下的时段。"
-        className="phone-sheet sm:max-w-lg"
+        className="owner-theme phone-sheet sm:max-w-lg"
+        style={ownerThemeStyle(active?.owner ?? "self", couple)}
         footer={
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
@@ -359,36 +364,47 @@ export function DayReplayEntry({
             </Button>
             <Button
               type="button"
+              className="owner-save"
+              style={{
+                backgroundColor: "var(--owner-theme)",
+                color: "#fff",
+                borderColor: "transparent",
+              }}
               onClick={() => void commit()}
               disabled={busy || loading}
             >
+              <Check className="h-4 w-4" aria-hidden />
               记下勾选的
             </Button>
           </div>
         }
       >
         <div className="space-y-4">
-          <div
-            className="flex flex-wrap gap-1.5"
-            role="tablist"
-            aria-label="补哪一天"
-          >
-            {dayChoices.map((day) => (
-              <button
-                key={day.offset}
-                type="button"
-                role="tab"
-                aria-selected={day.offset === dayOffset}
-                className={
-                  day.offset === dayOffset
-                    ? "rounded-full border border-[var(--color-ink)] bg-[var(--color-ink)] px-3 py-1 text-xs text-[var(--color-surface)]"
-                    : "rounded-full border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-1 text-xs text-[var(--color-ink-muted)]"
-                }
-                onClick={() => switchDay(day.offset)}
-              >
-                {day.label}
-              </button>
-            ))}
+          <div className="owner-days" role="tablist" aria-label="补哪一天">
+            {dayChoices.map((day) => {
+              const selected = day.offset === dayOffset;
+              return (
+                <button
+                  key={day.offset}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  className="owner-day"
+                  style={
+                    selected
+                      ? {
+                          backgroundColor: "var(--owner-theme)",
+                          color: "#fff",
+                          borderColor: "transparent",
+                        }
+                      : undefined
+                  }
+                  onClick={() => switchDay(day.offset)}
+                >
+                  {day.label}
+                </button>
+              );
+            })}
           </div>
 
           {loading ? (
@@ -443,143 +459,140 @@ export function DayReplayEntry({
                 }}
               >
                 <div
-                  className="rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 transition-transform"
+                  className="owner-card flex flex-col gap-3.5 p-4 transition-transform"
                   style={{ transform: `translateX(${swipeX * 0.35}px)` }}
                   data-testid="replay-cue-card"
                 >
                   {active.filled ? (
-                    <p className="mb-2 text-xs text-[var(--color-ink-muted)]">已补录</p>
+                    <p className="text-xs text-[var(--color-ink-muted)]">已补录</p>
                   ) : null}
                   {active.cue.kind === "call" ? (
                     <>
                       <p className="text-sm font-medium text-[var(--color-ink)]">
                         手机通话
                       </p>
-                      <p className="mt-1 text-sm tabular text-[var(--color-ink-muted)]">
+                      <p className="text-sm tabular text-[var(--color-ink-muted)]">
                         {formatCueRange(active.cue.start, active.cue.end)}
                       </p>
+                      <label className="flex items-center gap-2 text-sm text-[var(--color-ink)]">
+                        <input
+                          type="checkbox"
+                          checked={active.checked}
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setRows((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === cardIndex ? { ...item, checked } : item,
+                              ),
+                            );
+                          }}
+                        />
+                        记下这一条
+                      </label>
                     </>
                   ) : (
                     <>
                       <p className="text-xs text-[var(--color-ink-muted)]">
                         线索 · {active.cue.label}
                       </p>
-                      <p className="mt-1 text-sm tabular text-[var(--color-ink)]">
+                      <p className="-mt-2 text-sm font-semibold tabular text-[var(--color-ink)]">
                         {formatCueRange(active.cue.start, active.cue.end)}
                       </p>
-                      <Input
-                        className="mt-3"
-                        value={active.title}
-                        placeholder={active.cue.label}
-                        aria-label={`${active.cue.label}的标题`}
-                        onChange={(event) => {
-                          const title = event.target.value;
-                          setRows((current) =>
-                            current.map((item, itemIndex) =>
-                              itemIndex === cardIndex ? { ...item, title } : item,
-                            ),
-                          );
-                        }}
-                      />
-                      <select
-                        className="mt-2 h-10 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 text-sm"
-                        aria-label={`${active.cue.label}的标签`}
+                      <div className="choice-input">
+                        <Pencil className="choice-ic" aria-hidden />
+                        <Input
+                          className="pl-9"
+                          value={active.title}
+                          placeholder={active.cue.label}
+                          aria-label={`${active.cue.label}的标题`}
+                          onChange={(event) => {
+                            const title = event.target.value;
+                            setRows((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === cardIndex ? { ...item, title } : item,
+                              ),
+                            );
+                          }}
+                        />
+                      </div>
+                      <TagChoices
+                        ariaLabel={`${active.cue.label}的标签`}
                         value={active.tag}
-                        onChange={(event) => {
-                          const tag = event.target.value as ScheduleTag | "";
+                        onChange={(tag) =>
                           setRows((current) =>
                             current.map((item, itemIndex) =>
                               itemIndex === cardIndex ? { ...item, tag } : item,
                             ),
-                          );
-                        }}
-                      >
-                        {SCHEDULE_TAG_OPTIONS.map((option) => (
-                          <option key={option.id} value={option.id}>
-                            {formatTagLabel(option.id)}
-                          </option>
-                        ))}
-                      </select>
+                          )
+                        }
+                      />
                       {active.tag === "game" ? (
-                        <label className="mt-2 block text-xs text-[var(--color-ink-muted)]">
-                          平台
-                          <select
-                            className="mt-1 h-10 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 text-sm text-[var(--color-ink)]"
-                            aria-label={`${active.cue.label}的平台`}
-                            value={active.gamePlatform}
+                        <PlatformChoices
+                          ariaLabel={`${active.cue.label}的平台`}
+                          value={active.gamePlatform}
+                          onChange={(gamePlatform) =>
+                            setRows((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === cardIndex
+                                  ? {
+                                      ...item,
+                                      gamePlatform:
+                                        item.gamePlatform === gamePlatform
+                                          ? ""
+                                          : gamePlatform,
+                                    }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                      ) : null}
+                      <OwnerChoices
+                        ariaLabel={`${active.cue.label}的归属`}
+                        value={active.owner}
+                        selfLabel="自己的"
+                        partnerLabel="对方的"
+                        sharedLabel="共同的"
+                        onChange={(owner) =>
+                          setRows((current) =>
+                            current.map((item, itemIndex) =>
+                              itemIndex === cardIndex ? { ...item, owner } : item,
+                            ),
+                          )
+                        }
+                      />
+                      <div className="flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          className="choice-link"
+                          onClick={() => {
+                            if (active.cue.kind !== "app") return;
+                            blockPackage(active.cue.packageName);
+                          }}
+                        >
+                          <Ban className="choice-ic" aria-hidden />
+                          加入黑名单
+                        </button>
+                        <label className="flex items-center gap-2 text-sm text-[var(--color-ink)]">
+                          <input
+                            type="checkbox"
+                            checked={active.checked}
                             onChange={(event) => {
-                              const gamePlatform = event.target.value as
-                                | GamePlatform
-                                | "";
+                              const checked = event.target.checked;
                               setRows((current) =>
                                 current.map((item, itemIndex) =>
                                   itemIndex === cardIndex
-                                    ? { ...item, gamePlatform }
+                                    ? { ...item, checked }
                                     : item,
                                 ),
                               );
                             }}
-                          >
-                            <option value="">未选</option>
-                            {GAME_PLATFORM_OPTIONS.map((option) => (
-                              <option key={option.id} value={option.id}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
+                          />
+                          记下这一条
                         </label>
-                      ) : null}
-                      <label className="mt-2 block text-xs text-[var(--color-ink-muted)]">
-                        归属
-                        <select
-                          className="mt-1 h-10 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 text-sm text-[var(--color-ink)]"
-                          aria-label={`${active.cue.label}的归属`}
-                          value={active.owner}
-                          onChange={(event) => {
-                            const owner = event.target.value as ItemOwner;
-                            setRows((current) =>
-                              current.map((item, itemIndex) =>
-                                itemIndex === cardIndex
-                                  ? { ...item, owner }
-                                  : item,
-                              ),
-                            );
-                          }}
-                        >
-                          {OWNER_OPTIONS.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <button
-                        type="button"
-                        className="mt-3 text-xs text-[var(--color-ink-muted)] underline-offset-2 hover:underline"
-                        onClick={() => {
-                          if (active.cue.kind !== "app") return;
-                          blockPackage(active.cue.packageName);
-                        }}
-                      >
-                        加入黑名单
-                      </button>
+                      </div>
                     </>
                   )}
-                  <label className="mt-3 flex items-center gap-2 text-sm text-[var(--color-ink)]">
-                    <input
-                      type="checkbox"
-                      checked={active.checked}
-                      onChange={(event) => {
-                        const checked = event.target.checked;
-                        setRows((current) =>
-                          current.map((item, itemIndex) =>
-                            itemIndex === cardIndex ? { ...item, checked } : item,
-                          ),
-                        );
-                      }}
-                    />
-                    记下这一条
-                  </label>
                 </div>
               </div>
               <div className="flex justify-between gap-2">
@@ -590,6 +603,7 @@ export function DayReplayEntry({
                   disabled={cardIndex <= 0}
                   onClick={() => goCard(cardIndex - 1)}
                 >
+                  <ChevronLeft className="h-4 w-4" aria-hidden />
                   上一条
                 </Button>
                 <Button
@@ -600,6 +614,7 @@ export function DayReplayEntry({
                   onClick={() => goCard(cardIndex + 1)}
                 >
                   下一条
+                  <ChevronRight className="h-4 w-4" aria-hidden />
                 </Button>
               </div>
             </div>
@@ -607,9 +622,10 @@ export function DayReplayEntry({
 
           <button
             type="button"
-            className="text-xs text-[var(--color-ink-muted)] underline-offset-2 hover:underline"
+            className="choice-link"
             onClick={() => setBlocklistOpen(true)}
           >
+            <Ban className="choice-ic" aria-hidden />
             应用黑名单
           </button>
           {allowlist.length === 0 ? (

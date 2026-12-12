@@ -22,6 +22,7 @@ type DialogProps = {
   panel?: boolean;
   /** 贴底的矮层，大约占屏幕三分之一 */
   third?: boolean;
+  style?: React.CSSProperties;
   /**
    * 仅手机：整张卡片离底边的距离（px）。
    * 桌面端仍居中，不使用这个值。
@@ -42,6 +43,7 @@ export function Dialog({
   panel = false,
   third = false,
   mobileLift,
+  style,
 }: DialogProps) {
   const dragStart = React.useRef<number | null>(null);
   const [dragY, setDragY] = React.useState(0);
@@ -101,7 +103,10 @@ export function Dialog({
           third && "create-sheet",
           className,
         )}
-        style={dragY > 0 ? { transform: `translateY(${dragY}px)` } : undefined}
+        style={{
+          ...style,
+          ...(dragY > 0 ? { transform: `translateY(${dragY}px)` } : {}),
+        }}
       >
         <div
           className="sheet-grip"
@@ -129,7 +134,7 @@ export function Dialog({
         </div>
         <div
           className={cn(
-            "flex shrink-0 items-start justify-between gap-4 border-b border-[var(--color-line)]",
+            "sheet-head flex shrink-0 items-start justify-between gap-4 border-b border-[var(--color-line)]",
             panel || dense ? "px-5 py-4 sm:px-7" : third ? "mb-3 px-4 pt-1" : "mb-5",
           )}
         >
@@ -178,7 +183,7 @@ export function Dialog({
         {footer ? (
           <div
             className={cn(
-              "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--color-line)] bg-[color-mix(in_oklab,var(--color-bg)_35%,var(--color-surface))]",
+              "sheet-foot flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--color-line)] bg-[color-mix(in_oklab,var(--color-bg)_35%,var(--color-surface))]",
               panel || dense ? "px-5 py-3.5 sm:px-7" : "mt-5 pt-4",
             )}
           >

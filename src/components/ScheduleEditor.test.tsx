@@ -1,0 +1,151 @@
+/** @vitest-environment jsdom */
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ScheduleEditor, type Draft } from "@/components/ScheduleEditor";
+import {
+  DEFAULT_WORK_KIND,
+  defaultCouple,
+  type CoupleIdentity,
+  type ScheduleItem,
+} from "@/lib/config";
+
+afterEach(() => {
+  cleanup();
+});
+
+function draft(patch: Partial<Draft> = {}): Draft {
+  return {
+    start: "09:00",
+    end: "10:00",
+    title: "",
+    note: "",
+    weekdays: [1, 2, 3, 4, 5],
+    enabled: true,
+    recurrence: "weekly",
+    date: "2026-12-12",
+    endDate: "2026-12-12",
+    activeFrom: "",
+    activeUntil: "",
+    tag: "work",
+    origin: "",
+    destination: "",
+    callChannel: "phone",
+    gamePlatform: "",
+    workKind: DEFAULT_WORK_KIND,
+    workPrimary: "",
+    workSecondary: "",
+    isCourseSwap: false,
+    owner: "self",
+    callEntry: "plan",
+    backfillEnd: "2026-12-12T10:00",
+    backfillPreset: null,
+    backfillCustom: "",
+    backfillSeeded: false,
+    ...patch,
+  };
+}
+
+function Editor({
+  initial,
+  couple,
+  onHeart = () => undefined,
+}: {
+  initial?: Partial<Draft>;
+  couple: CoupleIdentity;
+  onHeart?: () => void;
+}) {
+  const [value, setValue] = useState(() => draft(initial));
+  return (
+    <ScheduleEditor
+      draft={value}
+      setDraft={setValue}
+      soloMode={false}
+      couple={couple}
+      items={[] as ScheduleItem[]}
+      heartBurst={0}
+      onHeart={onHeart}
+      formError={null}
+      onToggleWeekday={(day) =>
+        setValue((prev) => ({
+          ...prev,
+          weekdays: prev.weekdays.includes(day)
+            ? prev.weekdays.filter((item) => item !== day)
+            : [...prev.weekdays, day],
+        }))
+      }
+      onUnskip={() => undefined}
+    />
+  );
+}
+
+describe("ScheduleEditor choices", () => {
+  it("follows the owner color and keeps 自己 / 对方 / 共同", async () => {
+    const user = userEvent.setup();
+    const couple = defaultCouple();
+    couple.selfColor = "#112233";
+    couple.partnerColor = "#445566";
+    couple.addressForThem = "宝宝";
+    const onHeart = vi.fn();
+    const view = render(<Editor couple={couple} onHeart={onHeart} />);
+    const root = view.container.querySelector("[data-owner]") as HTMLElement;
+
+    expect(screen.getByRole("button", { name: "对方" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "宝宝" })).toBeNull();
+    expect(root.dataset.owner).toBe("self");
+    expect(root.style.getPropertyValue("--owner-theme")).toBe("#112233");
+    expect(screen.getByRole("button", { name: "一" }).style.backgroundColor).toBe(
+      "var(--owner-theme)",
+    );
+    expect(screen.getByRole("button", { name: "日" }).style.backgroundColor).toBe("");
+
+    await user.click(screen.getByRole("button", { name: "对方" }));
+    expect(root.style.getPropertyValue("--owner-theme")).toBe("#445566");
+    expect(onHeart).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "共同" }));
+    expect(root.style.getPropertyValue("--owner-theme")).toBe("#e2447a");
+    expect(screen.getByRole("button", { name: "共同" }).style.color).toBe(
+      "rgb(255, 255, 255)",
+    );
+    expect(onHeart).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the secondary fields for work, commute, call, and game", async () => {
+    const user = userEvent.setup();
+    render(<Editor couple={defaultCouple()} />);
+
+    expect(screen.getByText("放假日不出现")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "其他工作" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    await user.click(screen.getByRole("button", { name: "上课" }));
+    expect(screen.getByText("开启后固定为仅一次，周循环不可用")).toBeTruthy();
+    expect(screen.getByLabelText("科目")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "交通" }));
+    expect(screen.getByLabelText("出发地")).toBeTruthy();
+    expect(screen.getByLabelText("目的地")).toBeTruthy();
+    expect(screen.queryByText("工作类型")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "通话" }));
+    const channels = screen.getByRole("group", { name: "通话渠道" });
+    expect(within(channels).getByRole("button", { name: "抖音通话" }).querySelector("svg")?.getAttribute("fill")).toBe(
+      "currentColor",
+    );
+    expect(
+      screen.getByRole("button", { name: "安排" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    await user.click(screen.getByRole("button", { name: "娱乐" }));
+    expect(screen.getByRole("group", { name: "平台" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "共同" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      (screen.getByRole("button", { name: "共同" }).closest("[data-owner]") as HTMLElement)
+        .style.getPropertyValue("--owner-theme"),
+    ).toBe("#e2447a");
+  });
+});
