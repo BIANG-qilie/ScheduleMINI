@@ -139,6 +139,8 @@
 
 .choice-grid {
   display: grid;
+  width: 100%;
+  min-width: 0;
   gap: 8px;
 }
 
@@ -164,6 +166,8 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
+  min-width: 0;
+  max-width: 100%;
   height: 64px;
   border-radius: 18px;
   background: #fff;
@@ -304,6 +308,8 @@
 }
 
 .owner-card {
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--owner-line);
   background: var(--owner-card);
   border-radius: 22px;

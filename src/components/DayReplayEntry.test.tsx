@@ -92,6 +92,7 @@ describe("DayReplayEntry", () => {
       "微信",
     );
     expect(choice("微信的标签", "其他").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("replay-cue-card").style.transform).toBe("");
 
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "下一条" }));
@@ -331,7 +332,9 @@ describe("DayReplayEntry", () => {
     );
     expect(screen.queryByRole("group", { name: "王者荣耀的平台" })).toBeNull();
     await user.click(choice("王者荣耀的标签", "娱乐"));
+    expect(choice("王者荣耀的归属", "自己的").getAttribute("aria-pressed")).toBe("true");
     await user.click(choice("王者荣耀的平台", "手游"));
+    expect(choice("王者荣耀的归属", "自己的").getAttribute("aria-pressed")).toBe("true");
     await user.click(choice("王者荣耀的归属", "对方的"));
     expect(screen.getByRole("dialog").style.getPropertyValue("--owner-theme")).toBe(
       "#445566",

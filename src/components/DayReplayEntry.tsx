@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Ban, Check, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -152,8 +152,7 @@ export function DayReplayEntry({
   const [rows, setRows] = useState<RowState[]>([]);
   const [busy, setBusy] = useState(false);
   const [blocklistOpen, setBlocklistOpen] = useState(false);
-  const [swipeX, setSwipeX] = useState(0);
-  const [touchStart, setTouchStart] = useState<number | null>(null);
+  const swipeStart = useRef<number | null>(null);
 
   const dayChoices = useMemo(() => replayDayChoices(new Date()), [open]);
 
@@ -318,7 +317,6 @@ export function DayReplayEntry({
   const goCard = (next: number) => {
     if (rows.length === 0) return;
     setCardIndex(Math.min(Math.max(0, next), rows.length - 1));
-    setSwipeX(0);
   };
 
   const blockPackage = (packageName: string) => {
@@ -440,27 +438,26 @@ export function DayReplayEntry({
                 {cardIndex + 1} / {rows.length} · 左右滑切换，勾选可多选
               </p>
               <div
-                className="touch-pan-y overflow-hidden"
+                className="touch-pan-y overflow-x-hidden"
                 onTouchStart={(event) => {
-                  setTouchStart(event.changedTouches[0]?.clientX ?? null);
+                  swipeStart.current = event.changedTouches[0]?.clientX ?? null;
                 }}
-                onTouchMove={(event) => {
-                  if (touchStart == null) return;
-                  const x = event.changedTouches[0]?.clientX ?? touchStart;
-                  setSwipeX(x - touchStart);
-                }}
-                onTouchEnd={() => {
-                  if (Math.abs(swipeX) > 48) {
-                    goCard(cardIndex + (swipeX < 0 ? 1 : -1));
-                  } else {
-                    setSwipeX(0);
+                onTouchEnd={(event) => {
+                  const start = swipeStart.current;
+                  swipeStart.current = null;
+                  if (start == null) return;
+                  const x = event.changedTouches[0]?.clientX ?? start;
+                  const delta = x - start;
+                  if (Math.abs(delta) > 48) {
+                    goCard(cardIndex + (delta < 0 ? 1 : -1));
                   }
-                  setTouchStart(null);
+                }}
+                onTouchCancel={() => {
+                  swipeStart.current = null;
                 }}
               >
                 <div
-                  className="owner-card flex flex-col gap-3.5 p-4 transition-transform"
-                  style={{ transform: `translateX(${swipeX * 0.35}px)` }}
+                  className="owner-card flex flex-col gap-3.5 p-4"
                   data-testid="replay-cue-card"
                 >
                   {active.filled ? (

@@ -203,7 +203,6 @@ export function ScheduleEditor({
         ...prev,
         callEntry: "backfill",
         recurrence: "once",
-        owner: prev.id ? prev.owner : "self",
         backfillSeeded: true,
         backfillEnd: useSeed && seed ? seed.backfillEnd : toDatetimeLocalValue(new Date()),
         backfillPreset: useSeed ? preset : null,

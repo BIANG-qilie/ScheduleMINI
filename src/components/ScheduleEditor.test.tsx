@@ -138,6 +138,10 @@ describe("ScheduleEditor choices", () => {
       screen.getByRole("button", { name: "安排" }).getAttribute("aria-pressed"),
     ).toBe("true");
 
+    await user.click(screen.getByRole("button", { name: "对方" }));
+    expect(
+      screen.getByRole("button", { name: "对方" }).getAttribute("aria-pressed"),
+    ).toBe("true");
     await user.click(screen.getByRole("button", { name: "娱乐" }));
     expect(screen.getByRole("group", { name: "平台" })).toBeTruthy();
     expect(
@@ -147,5 +151,39 @@ describe("ScheduleEditor choices", () => {
       (screen.getByRole("button", { name: "共同" }).closest("[data-owner]") as HTMLElement)
         .style.getPropertyValue("--owner-theme"),
     ).toBe("#e2447a");
+  });
+
+  it("keeps a manually chosen owner across backfill and secondary options", async () => {
+    const user = userEvent.setup();
+    render(<Editor couple={defaultCouple()} />);
+    const pressed = (name: string) =>
+      screen.getByRole("button", { name }).getAttribute("aria-pressed");
+
+    await user.click(screen.getByRole("button", { name: "通话" }));
+    await user.click(screen.getByRole("button", { name: "共同" }));
+    await user.click(screen.getByRole("button", { name: "补录" }));
+    expect(pressed("共同")).toBe("true");
+    expect(pressed("自己")).toBe("false");
+
+    await user.click(screen.getByRole("button", { name: "安排" }));
+    await user.click(screen.getByRole("button", { name: "微信通话" }));
+    expect(pressed("共同")).toBe("true");
+
+    await user.click(screen.getByRole("button", { name: "工作" }));
+    await user.click(screen.getByRole("button", { name: "上课" }));
+    expect(pressed("共同")).toBe("true");
+
+    await user.click(screen.getByRole("button", { name: "交通" }));
+    expect(pressed("共同")).toBe("true");
+
+    cleanup();
+    render(
+      <Editor
+        couple={defaultCouple()}
+        initial={{ id: "existing", owner: "partner", tag: "call" }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "补录" }));
+    expect(pressed("对方")).toBe("true");
   });
 });
