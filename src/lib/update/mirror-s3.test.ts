@@ -11,13 +11,16 @@ const FAKE_AWS = `#!/usr/bin/env bash
 set -euo pipefail
 log="\${FAKE_AWS_LOG:?}"
 state="\${FAKE_STATE:?}"
-{
-  printf 'CALL'
-  for arg in "\$@"; do
-    printf '\\t%s' "\$arg"
-  done
-  printf '\\n'
-} >> "\$log"
+line="CALL"
+for arg in "\$@"; do
+  line+="\$(printf '\\t%s' "\$arg")"
+done
+lock="\${log}.lock"
+touch "\$lock"
+(
+  flock 200
+  printf '%s\\n' "\$line" >> "\$log"
+) 200>>"\$lock"
 
 declare -A opt=()
 sub=""
