@@ -1,0 +1,350 @@
+/* 编辑 / 补录：归属主题。--owner-theme 由 ownerThemeStyle 写在对话框上。 */
+.owner-theme {
+  --owner-theme: #0f766e;
+  --owner-surface: color-mix(in oklab, var(--owner-theme) 3.5%, #fffafa);
+  --owner-page: color-mix(in oklab, var(--owner-theme) 15%, #fff6f7);
+  --owner-muted: color-mix(in oklab, var(--owner-theme) 28%, #7d6a70);
+  --owner-line: color-mix(in oklab, var(--owner-theme) 20%, #f1e4e6);
+  --owner-foot: color-mix(in oklab, var(--owner-theme) 6%, #fffafa);
+  --owner-enable: color-mix(in oklab, var(--owner-theme) 4%, #fff);
+  --owner-card: color-mix(in oklab, var(--owner-theme) 2%, #fff);
+  --owner-icon: color-mix(in oklab, var(--owner-theme) 72%, #8d7a80);
+  --owner-tile-border: color-mix(in oklab, var(--owner-theme) 16%, #f3e6e8);
+  --owner-tile-ink: #6f5f64;
+  --owner-seg-bg: color-mix(in oklab, var(--owner-theme) 8%, #fff);
+  --owner-tile-on: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--owner-theme) 84%, #fff),
+    var(--owner-theme)
+  );
+  --color-surface: var(--owner-surface);
+  --color-line: var(--owner-line);
+  --color-ink-muted: var(--owner-muted);
+  --color-accent: var(--owner-theme);
+  --color-bg: #fff;
+  border-color: var(--owner-line);
+}
+
+.owner-theme .kicker {
+  color: var(--owner-theme);
+}
+
+.owner-theme .sheet-head {
+  border-bottom-color: var(--owner-line);
+}
+
+.owner-theme .sheet-grip span {
+  background: color-mix(in oklab, var(--owner-theme) 30%, transparent);
+}
+
+.owner-theme .sheet-foot {
+  background: var(--owner-foot);
+  border-top-color: var(--owner-line);
+}
+
+.owner-theme .sheet-head button[aria-label="关闭"] {
+  background: color-mix(in oklab, var(--owner-theme) 9%, #fff);
+}
+
+.owner-theme input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+.owner-theme textarea {
+  background: #fff;
+  border-color: var(--owner-line);
+}
+
+.owner-theme input[type="checkbox"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--owner-theme);
+}
+
+.owner-theme .owner-on {
+  background: var(--owner-theme) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+}
+
+.owner-theme .owner-save {
+  background: var(--owner-theme);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 10px 20px -12px var(--owner-theme);
+}
+
+.owner-theme .owner-save:hover {
+  background: color-mix(in oklab, var(--owner-theme) 88%, #000);
+}
+
+.choice-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.choice-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--color-ink);
+}
+
+.choice-label > .choice-ic {
+  width: 15px;
+  height: 15px;
+  color: var(--owner-theme);
+}
+
+.choice-inline-label {
+  display: flex !important;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+}
+
+.choice-inline-label > .choice-ic {
+  width: 15px;
+  height: 15px;
+  color: var(--owner-theme);
+}
+
+.choice-sublabel {
+  display: flex !important;
+  align-items: center;
+  gap: 5px;
+  color: var(--owner-muted);
+  font-weight: 500;
+}
+
+.choice-sublabel > .choice-ic {
+  width: 13px;
+  height: 13px;
+  color: var(--owner-theme);
+}
+
+.choice-hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--owner-muted);
+}
+
+.choice-ic {
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+
+.choice-grid {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 8px;
+}
+
+.choice-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.choice-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.choice-tile,
+.choice-seg button,
+.choice-owners button {
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.choice-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  height: 64px;
+  border-radius: 18px;
+  background: #fff;
+  border: 1.5px solid var(--owner-tile-border);
+  color: var(--owner-tile-ink);
+  font-size: 12.5px;
+}
+
+.choice-grid.cols-4 .choice-tile {
+  height: 60px;
+  font-size: 12px;
+}
+
+.choice-tile > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choice-tile .choice-ic,
+.choice-owners .choice-ic,
+.choice-seg .choice-ic {
+  color: var(--owner-icon);
+}
+
+.choice-owners .choice-ic,
+.choice-seg .choice-ic {
+  width: 18px;
+  height: 18px;
+}
+
+.choice-tile[aria-pressed="true"] {
+  background: var(--owner-tile-on);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 10px 18px -10px color-mix(in oklab, var(--owner-theme) 85%, transparent);
+}
+
+.choice-tile[aria-pressed="true"] .choice-ic,
+.choice-owners button[aria-pressed="true"] .choice-ic,
+.choice-seg button[aria-pressed="true"] .choice-ic {
+  color: inherit;
+}
+
+.choice-seg,
+.choice-owners {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 20px;
+  background: var(--owner-seg-bg);
+  border: 1px solid var(--owner-line);
+}
+
+.choice-seg button,
+.choice-owners button {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--owner-muted);
+  overflow: visible;
+}
+
+.choice-seg button {
+  flex-direction: row;
+  height: 40px;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.choice-owners button {
+  flex-direction: column;
+  height: 54px;
+  gap: 3px;
+  font-size: 12.5px;
+}
+
+.choice-seg button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--owner-theme);
+  font-weight: 600;
+  box-shadow:
+    0 4px 12px -6px color-mix(in oklab, var(--owner-theme) 50%, transparent),
+    inset 0 0 0 1.5px var(--owner-soft-ring, color-mix(in oklab, var(--owner-theme) 55%, #fff));
+}
+
+.choice-owners button[aria-pressed="true"] {
+  background: var(--owner-theme);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 8px 16px -10px color-mix(in oklab, var(--owner-theme) 80%, transparent);
+}
+
+.choice-tile:disabled,
+.choice-seg button:disabled,
+.choice-owners button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.owner-day {
+  height: 38px;
+  min-width: 38px;
+  padding: 0 12px;
+  border-radius: 99px;
+  border: 1px solid var(--owner-line);
+  background: #fff;
+  color: var(--owner-muted);
+  font-size: 14px;
+}
+
+.owner-theme [role="tab"].owner-day {
+  flex: 1;
+  height: 44px;
+}
+
+.owner-days {
+  display: flex;
+  gap: 6px;
+}
+
+.owner-enable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 1px solid var(--owner-line);
+  background: var(--owner-enable);
+}
+
+.owner-card {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--owner-line);
+  background: var(--owner-card);
+  border-radius: 22px;
+}
+
+.choice-input {
+  position: relative;
+}
+
+.choice-input > .choice-ic {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  color: var(--owner-theme);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.choice-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--owner-muted);
+}
+
+.choice-link .choice-ic {
+  width: 14px;
+  height: 14px;
+  color: var(--owner-muted);
+}
+
+.choice-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

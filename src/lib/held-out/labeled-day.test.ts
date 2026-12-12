@@ -150,7 +150,7 @@ describe("held-out labeled day", () => {
     expect(score.lockedConstants).toEqual({
       minDurationMs: 60_000,
       sameAppMergeGapMs: 120_000,
-      maxAppCues: 8,
+      maxAppCues: 16,
     });
   });
 });

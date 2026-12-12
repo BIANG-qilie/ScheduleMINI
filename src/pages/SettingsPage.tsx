@@ -2,6 +2,7 @@ import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from "
 import {
   BookOpen,
   CalendarRange,
+  Check,
   ChevronLeft,
   Download,
   Eye,
@@ -27,9 +28,11 @@ import { PhoneGlance } from "@/components/PhoneGlance";
 import { CoexistenceBar } from "@/components/CoexistenceBar";
 import { CreateActionSheet } from "@/components/CreateActionSheet";
 import { CallAllowlistEditor } from "@/components/CallAllowlistEditor";
+import { AppBlocklistPage } from "@/components/AppBlocklistPage";
 import { DayReplayEntry } from "@/components/DayReplayEntry";
 import { DayMemoryController } from "@/components/DayMemoryPanel";
 import { hasDayReplayBridge } from "@/lib/day-replay-native";
+import { ownerThemeStyle } from "@/lib/owner-theme";
 import type { Draft } from "@/components/ScheduleEditor";
 import {
   readTagLabelOverrides,
@@ -292,6 +295,7 @@ export function SettingsPage() {
   };
   const clearSelection = () => setSelectedIds(new Set());
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [blocklistOpen, setBlocklistOpen] = useState(false);
   const [tagLabelOverrides, setTagLabelOverrides] = useState<TagLabelOverrides>(
     {},
   );
@@ -2102,6 +2106,17 @@ export function SettingsPage() {
 
           <TabsContent value={prefsTab} when="data">
             <CallAllowlistEditor refreshKey={prefsOpen && prefsTab === "data"} />
+            <button
+              type="button"
+              className="flex w-full items-center justify-between rounded-2xl border border-[var(--color-line)] px-4 py-3 text-left text-sm font-semibold"
+              onClick={() => setBlocklistOpen(true)}
+            >
+              应用黑名单
+              <ChevronLeft
+                className="h-4 w-4 rotate-180 text-[var(--color-ink-muted)]"
+                aria-hidden
+              />
+            </button>
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
@@ -2128,6 +2143,10 @@ export function SettingsPage() {
           </TabsContent>
         </Tabs>
       </Dialog>
+      <AppBlocklistPage
+        open={blocklistOpen}
+        onOpenChange={setBlocklistOpen}
+      />
 
       <CreateActionSheet
         open={createSheetOpen}
@@ -2147,6 +2166,7 @@ export function SettingsPage() {
         onOpenChange={setReplayOpen}
         trigger={null}
         scheduleItems={config.items}
+        couple={config.couple}
         onCommit={async (drafts) => {
           for (const draft of drafts) await upsertItem(draft);
           setStatus(`已记下 ${drafts.length} 条`);
@@ -2160,7 +2180,11 @@ export function SettingsPage() {
           if (!open) setOccurrenceDate(null);
         }}
         panel
-        className={narrow ? "phone-sheet" : undefined}
+        className={cn("owner-theme", narrow && "phone-sheet")}
+        style={ownerThemeStyle(
+          config.soloMode ? "self" : draft.owner,
+          config.couple,
+        )}
         eyebrow="安排"
         title={draft.id ? "编辑日程" : "新建日程"}
         footer={
@@ -2292,7 +2316,18 @@ export function SettingsPage() {
             >
               关闭
             </Button>
-            <Button type="button" disabled={busy} onClick={() => void saveDraft()}>
+            <Button
+              type="button"
+              className="owner-save"
+              style={{
+                backgroundColor: "var(--owner-theme)",
+                color: "#fff",
+                borderColor: "transparent",
+              }}
+              disabled={busy}
+              onClick={() => void saveDraft()}
+            >
+              <Check className="h-4 w-4" aria-hidden />
               保存
             </Button>
           </>

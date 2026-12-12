@@ -85,7 +85,7 @@ test.describe("念念笔记设置页", () => {
     await dialog.getByRole("button", { name: "娱乐", exact: true }).click();
     await expect(dialog.getByRole("button", { name: "共同", exact: true })).toHaveCSS(
       "background-color",
-      "rgb(243, 166, 160)",
+      "rgb(226, 68, 122)",
     );
     await dialog.getByRole("button", { name: "PC", exact: true }).click();
     await dialog.locator("#start").fill("21:00");

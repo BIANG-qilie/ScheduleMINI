@@ -4,6 +4,28 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react";
+import {
+  BookOpen,
+  Calendar,
+  CalendarPlus,
+  Clock,
+  Flag,
+  MapPin,
+  Pencil,
+  Power,
+  Repeat,
+  Route,
+  StickyNote,
+} from "lucide-react";
+import { choiceIcon } from "@/components/choice-icons";
+import {
+  CallChannelChoices,
+  ChoiceSegment,
+  OwnerChoices,
+  PlatformChoices,
+  TagChoices,
+  WorkKindChoices,
+} from "@/components/ChoiceTiles";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -18,18 +40,12 @@ import {
   type CallEntryMode,
 } from "@/lib/call-backfill";
 import {
-  CALL_CHANNEL_OPTIONS,
   DEFAULT_CALL_CHANNEL,
   DEFAULT_WORK_KIND,
-  GAME_PLATFORM_OPTIONS,
-  SCHEDULE_TAG_OPTIONS,
   WEEKDAY_LABELS,
   WORK_KIND_META,
-  WORK_KIND_OPTIONS,
   compareTime,
   formatDateKey,
-  formatTagLabel,
-  partnerFacingName,
   shiftDateKey,
   itemSkippedDates,
   tagRespectsHolidays,
@@ -43,7 +59,7 @@ import {
   type ScheduleTag,
   type WorkKind,
 } from "@/lib/config";
-import { TAG_SURFACE } from "@/lib/schedule-style";
+import { ownerThemeStyle } from "@/lib/owner-theme";
 import { cn } from "@/lib/utils";
 
 export type Draft = {
@@ -93,21 +109,24 @@ type Props = {
 function Block({
   label,
   hint,
+  icon,
   children,
 }: {
   label?: string;
   hint?: string;
+  icon?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className="flex flex-col gap-2.5">
-      {label ? <Label>{label}</Label> : null}
-      {children}
-      {hint ? (
-        <p className="text-[11px] leading-relaxed text-[var(--color-ink-muted)]">
-          {hint}
-        </p>
+      {label ? (
+        <Label className={icon ? "choice-inline-label" : undefined}>
+          {icon}
+          {label}
+        </Label>
       ) : null}
+      {children}
+      {hint ? <p className="choice-hint">{hint}</p> : null}
     </section>
   );
 }
@@ -184,7 +203,6 @@ export function ScheduleEditor({
         ...prev,
         callEntry: "backfill",
         recurrence: "once",
-        owner: prev.id ? prev.owner : "self",
         backfillSeeded: true,
         backfillEnd: useSeed && seed ? seed.backfillEnd : toDatetimeLocalValue(new Date()),
         backfillPreset: useSeed ? preset : null,
@@ -194,67 +212,31 @@ export function ScheduleEditor({
     });
   };
 
+  const themeOwner = soloMode ? "self" : draft.owner;
+
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-0">
+    <div
+      className="owner-theme grid gap-8 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-0"
+      style={ownerThemeStyle(themeOwner, couple)}
+      data-owner={themeOwner}
+    >
       <div className="flex flex-col gap-6 lg:pr-8">
         {!soloMode ? (
-          <Block label="归属">
-            <div className="relative inline-flex self-start rounded-full border border-[var(--color-line)] bg-[color-mix(in_oklab,var(--color-bg)_55%,var(--color-surface))] p-1">
-              {(
-                [
-                  ["self", "自己", couple.selfColor] as const,
-                  ["partner", partnerFacingName(couple), couple.partnerColor] as const,
-                  ["shared", "共同", "#f3a6a0"] as const,
-                ] as const
-              ).map(([value, label, color]) => {
-                const active = draft.owner === value;
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    className={cn(
-                      "relative h-8 overflow-visible rounded-full px-3.5 text-xs tracking-wide transition-colors",
-                      !active &&
-                        "text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]",
-                    )}
-                    style={
-                      active
-                        ? {
-                            backgroundColor: color,
-                            color: value === "shared" ? "#3f1d24" : "#fff",
-                            boxShadow:
-                              value === "shared"
-                                ? "0 2px 10px -2px rgba(243,166,160,0.55)"
-                                : undefined,
-                          }
-                        : undefined
-                    }
-                    onClick={() => {
-                      setDraft((prev) => ({ ...prev, owner: value }));
-                      if (value === "shared") onHeart();
-                    }}
-                  >
-                    {label}
-                    {value === "shared" && heartBurst > 0 ? (
-                      <span
-                        key={heartBurst}
-                        className="owner-heart-burst pointer-events-none absolute inset-0"
-                        aria-hidden
-                      >
-                        <span className="owner-heart owner-heart-a">♥</span>
-                        <span className="owner-heart owner-heart-b">♥</span>
-                        <span className="owner-heart owner-heart-c">♥</span>
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-          </Block>
+          <OwnerChoices
+            value={draft.owner}
+            selfLabel="自己"
+            partnerLabel="对方"
+            sharedLabel="共同"
+            burst={heartBurst}
+            onChange={(owner) => {
+              setDraft((prev) => ({ ...prev, owner }));
+              if (owner === "shared") onHeart();
+            }}
+          />
         ) : null}
 
-        <Block
-          label="标签"
+        <TagChoices
+          value={draft.tag}
           hint={
             tagRespectsHolidays(draft.tag) &&
             draft.recurrence === "weekly" &&
@@ -262,78 +244,43 @@ export function ScheduleEditor({
               ? "放假日不出现"
               : undefined
           }
-        >
-          <div className="flex flex-wrap gap-1.5">
-            {SCHEDULE_TAG_OPTIONS.map((opt) => (
-              <Chip
-                key={opt.id}
-                active={draft.tag === opt.id}
-                className={
-                  draft.tag === opt.id
-                    ? cn(TAG_SURFACE[opt.id].chip, "ring-1 ring-[var(--color-ink)]/15")
-                    : undefined
-                }
-                onClick={() =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    tag: opt.id,
-                    callChannel:
-                      opt.id === "call"
-                        ? prev.callChannel || DEFAULT_CALL_CHANNEL
-                        : prev.callChannel,
-                    workKind:
-                      opt.id === "work"
-                        ? prev.workKind || DEFAULT_WORK_KIND
-                        : prev.workKind,
-                    isCourseSwap: opt.id === "work" ? prev.isCourseSwap : false,
-                    owner:
-                      opt.id === "game" && prev.tag !== "game"
-                        ? "shared"
-                        : prev.owner,
-                  }))
-                }
-              >
-                {formatTagLabel(opt.id)}
-              </Chip>
-            ))}
-          </div>
-        </Block>
+          onChange={(tag) =>
+            setDraft((prev) => ({
+              ...prev,
+              tag,
+              callChannel:
+                tag === "call"
+                  ? prev.callChannel || DEFAULT_CALL_CHANNEL
+                  : prev.callChannel,
+              workKind:
+                tag === "work" ? prev.workKind || DEFAULT_WORK_KIND : prev.workKind,
+              isCourseSwap: tag === "work" ? prev.isCourseSwap : false,
+              owner: tag === "game" && prev.tag !== "game" ? "shared" : prev.owner,
+            }))
+          }
+        />
 
         {draft.tag === "work" ? (
-          <Block label="工作类型">
-            <div className="flex flex-wrap gap-1.5">
-              {WORK_KIND_OPTIONS.map((opt) => (
-                <Chip
-                  key={opt.id}
-                  active={draft.workKind === opt.id}
-                  className={
-                    draft.workKind === opt.id
-                      ? cn(TAG_SURFACE.work.chip, "ring-1 ring-[var(--color-ink)]/15")
-                      : undefined
-                  }
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      workKind: opt.id,
-                      isCourseSwap: opt.id === "class" ? prev.isCourseSwap : false,
-                      recurrence:
-                        opt.id === "class" && prev.isCourseSwap
-                          ? "once"
-                          : prev.recurrence,
-                    }))
-                  }
-                >
-                  {opt.label}
-                </Chip>
-              ))}
-            </div>
+          <div className="flex flex-col gap-2.5">
+            <WorkKindChoices
+              value={draft.workKind}
+              onChange={(workKind) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  workKind,
+                  isCourseSwap: workKind === "class" ? prev.isCourseSwap : false,
+                  recurrence:
+                    workKind === "class" && prev.isCourseSwap
+                      ? "once"
+                      : prev.recurrence,
+                }))
+              }
+            />
             {draft.workKind === "class" ? (
-              <div className="mt-1 flex items-center justify-between gap-3 rounded-2xl border border-[#e7d3a4] bg-[#fbf6ea] px-3.5 py-3">
+              <div className="owner-enable">
                 <div className="min-w-0">
                   <Label htmlFor="course-swap">换课</Label>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-[#7a5a22]">
-                    开启后固定为仅一次，周循环不可用
-                  </p>
+                  <p className="choice-hint">开启后固定为仅一次，周循环不可用</p>
                 </div>
                 <Switch
                   id="course-swap"
@@ -356,87 +303,47 @@ export function ScheduleEditor({
                 />
               </div>
             ) : null}
-          </Block>
+          </div>
         ) : null}
 
         {draft.tag === "call" ? (
-          <Block label="方式">
-            <div className="inline-flex self-start rounded-full border border-[var(--color-line)] bg-[color-mix(in_oklab,var(--color-bg)_55%,var(--color-surface))] p-1">
-              <button
-                type="button"
-                className={cn(
-                  "h-8 rounded-full px-3.5 text-xs tracking-wide",
-                  !backfill
-                    ? "bg-[var(--color-ink)] text-[var(--color-surface)]"
-                    : "text-[var(--color-ink-muted)]",
-                )}
-                onClick={() =>
-                  setDraft((prev) => ({ ...prev, callEntry: "plan" }))
+          <Block label="方式" icon={choiceIcon(CalendarPlus)}>
+            <ChoiceSegment
+              value={backfill ? "backfill" : "plan"}
+              options={[
+                { id: "plan", label: "安排", icon: choiceIcon(CalendarPlus) },
+                { id: "backfill", label: "补录", icon: choiceIcon(Clock) },
+              ]}
+              onChange={(mode) => {
+                if (mode === "plan") {
+                  setDraft((prev) => ({ ...prev, callEntry: "plan" }));
+                  return;
                 }
-              >
-                安排
-              </button>
-              <button
-                type="button"
-                className={cn(
-                  "h-8 rounded-full px-3.5 text-xs tracking-wide",
-                  backfill
-                    ? "bg-[var(--color-ink)] text-[var(--color-surface)]"
-                    : "text-[var(--color-ink-muted)]",
-                )}
-                onClick={enterBackfill}
-              >
-                补录
-              </button>
-            </div>
+                enterBackfill();
+              }}
+            />
           </Block>
         ) : null}
 
         {draft.tag === "call" ? (
-          <Block label="通话渠道">
-            <div className="flex flex-wrap gap-1.5">
-              {CALL_CHANNEL_OPTIONS.map((opt) => (
-                <Chip
-                  key={opt.id}
-                  active={draft.callChannel === opt.id}
-                  className={
-                    draft.callChannel === opt.id ? TAG_SURFACE.call.chip : undefined
-                  }
-                  onClick={() =>
-                    setDraft((prev) => ({ ...prev, callChannel: opt.id }))
-                  }
-                >
-                  {opt.label}
-                </Chip>
-              ))}
-            </div>
-          </Block>
+          <CallChannelChoices
+            value={draft.callChannel}
+            onChange={(callChannel) =>
+              setDraft((prev) => ({ ...prev, callChannel }))
+            }
+          />
         ) : null}
 
         {draft.tag === "game" ? (
-          <Block label="平台">
-            <div className="flex flex-wrap gap-1.5">
-              {GAME_PLATFORM_OPTIONS.map((opt) => (
-                <Chip
-                  key={opt.id}
-                  active={draft.gamePlatform === opt.id}
-                  className={
-                    draft.gamePlatform === opt.id
-                      ? TAG_SURFACE.game.chip
-                      : undefined
-                  }
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      gamePlatform: prev.gamePlatform === opt.id ? "" : opt.id,
-                    }))
-                  }
-                >
-                  {opt.label}
-                </Chip>
-              ))}
-            </div>
-          </Block>
+          <PlatformChoices
+            value={draft.gamePlatform}
+            onChange={(platform) =>
+              setDraft((prev) => ({
+                ...prev,
+                gamePlatform: prev.gamePlatform === platform ? "" : platform,
+              }))
+            }
+          />
         ) : null}
 
         {backfill ? (
@@ -461,7 +368,7 @@ export function ScheduleEditor({
                     active={draft.backfillPreset === minutes && !customDuration}
                     className={
                       draft.backfillPreset === minutes && !customDuration
-                        ? TAG_SURFACE.call.chip
+                        ? "owner-on"
                         : undefined
                     }
                     onClick={() =>
@@ -506,6 +413,7 @@ export function ScheduleEditor({
         ) : onceMode ? (
           <Block
             label="时间"
+            icon={choiceIcon(Clock)}
             hint="结束日期可以晚于开始。跨过不止一夜时，这一条会画在它覆盖的每一天；只过一夜（例如 22:00 到次日 06:00）仍留在开始那天。"
           >
             <div className="grid gap-3 sm:grid-cols-2">
@@ -587,7 +495,7 @@ export function ScheduleEditor({
             </div>
           </Block>
         ) : (
-          <Block label="时间">
+          <Block label="时间" icon={choiceIcon(Clock)}>
             <div className="grid grid-cols-2 gap-3">
               <div className="flex min-w-0 flex-col gap-1.5">
                 <Label htmlFor="start" className="text-xs text-[var(--color-ink-muted)]">
@@ -630,56 +538,39 @@ export function ScheduleEditor({
       </div>
 
       <div className="flex flex-col gap-6 border-t border-[var(--color-line)] pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-        <Block label="重复方式">
-          <div className="inline-flex self-start rounded-full border border-[var(--color-line)] bg-[color-mix(in_oklab,var(--color-bg)_55%,var(--color-surface))] p-1">
-            <button
-              type="button"
-              disabled={entryLocked}
-              className={cn(
-                "h-8 rounded-full px-3.5 text-xs tracking-wide",
-                draft.recurrence === "weekly" && !entryLocked
-                  ? "bg-[var(--color-ink)] text-[var(--color-surface)]"
-                  : "text-[var(--color-ink-muted)]",
-                entryLocked && "cursor-not-allowed opacity-40",
-              )}
-              onClick={() =>
-                setDraft((prev) => ({ ...prev, recurrence: "weekly" }))
+        <Block label="重复方式" icon={choiceIcon(Repeat)}>
+          <ChoiceSegment
+            value={entryLocked || draft.recurrence === "once" ? "once" : "weekly"}
+            options={[
+              {
+                id: "weekly",
+                label: "每周重复",
+                icon: choiceIcon(Repeat),
+                disabled: entryLocked,
+              },
+              { id: "once", label: "仅一次", icon: choiceIcon(Calendar) },
+            ]}
+            onChange={(recurrence) => {
+              if (recurrence === "weekly") {
+                setDraft((prev) => ({ ...prev, recurrence: "weekly" }));
+                return;
               }
-            >
-              每周重复
-            </button>
-            <button
-              type="button"
-              className={cn(
-                "h-8 rounded-full px-3.5 text-xs tracking-wide",
-                onceMode
-                  ? "bg-[var(--color-ink)] text-[var(--color-surface)]"
-                  : "text-[var(--color-ink-muted)]",
-              )}
-              onClick={() =>
-                setDraft((prev) => ({
-                  ...prev,
-                  recurrence: "once",
-                  endDate:
-                    prev.recurrence === "once" && prev.endDate
-                      ? prev.endDate
-                      : prev.date && compareTime(prev.end, prev.start) < 0
-                        ? shiftDateKey(prev.date, 1)
-                        : prev.date,
-                }))
-              }
-            >
-              仅一次
-            </button>
-          </div>
+              setDraft((prev) => ({
+                ...prev,
+                recurrence: "once",
+                endDate:
+                  prev.recurrence === "once" && prev.endDate
+                    ? prev.endDate
+                    : prev.date && compareTime(prev.end, prev.start) < 0
+                      ? shiftDateKey(prev.date, 1)
+                      : prev.date,
+              }));
+            }}
+          />
           {courseLocked ? (
-            <p className="text-xs leading-relaxed text-[#7a5a22]">
-              换课中：已锁定为仅一次
-            </p>
+            <p className="choice-hint">换课中：已锁定为仅一次</p>
           ) : backfill ? (
-            <p className="text-xs leading-relaxed text-[var(--color-ink-muted)]">
-              补录固定为仅一次
-            </p>
+            <p className="choice-hint">补录固定为仅一次</p>
           ) : null}
 
           {backfill || onceMode ? null : (
@@ -692,11 +583,17 @@ export function ScheduleEditor({
                     <button
                       key={day}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => onToggleWeekday(day)}
-                      className={
+                      className="owner-day"
+                      style={
                         active
-                          ? "h-9 min-w-9 rounded-full bg-[var(--color-ink)] px-3 text-sm text-[var(--color-surface)]"
-                          : "h-9 min-w-9 rounded-full border border-[var(--color-line)] bg-transparent px-3 text-sm text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
+                          ? {
+                              backgroundColor: "var(--owner-theme)",
+                              color: "#fff",
+                              borderColor: "transparent",
+                            }
+                          : undefined
                       }
                     >
                       {label}
@@ -706,7 +603,10 @@ export function ScheduleEditor({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="active-from">生效</Label>
+                  <Label htmlFor="active-from" className="choice-inline-label">
+                    {choiceIcon(Calendar)}
+                    生效
+                  </Label>
                   <Input
                     id="active-from"
                     type="date"
@@ -720,7 +620,10 @@ export function ScheduleEditor({
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="active-until">失效</Label>
+                  <Label htmlFor="active-until" className="choice-inline-label">
+                    {choiceIcon(Calendar)}
+                    失效
+                  </Label>
                   <Input
                     id="active-until"
                     type="date"
@@ -738,10 +641,13 @@ export function ScheduleEditor({
           )}
         </Block>
         {draft.tag === "commute" ? (
-          <Block label="路线">
+          <Block label="路线" icon={choiceIcon(Route)}>
             <div className="grid grid-cols-1 gap-3">
               <div className="flex min-w-0 flex-col gap-1.5">
-                <Label htmlFor="origin">出发地</Label>
+                <Label htmlFor="origin" className="choice-sublabel">
+                  {choiceIcon(MapPin)}
+                  出发地
+                </Label>
                 <Input
                   id="origin"
                   value={draft.origin}
@@ -752,7 +658,10 @@ export function ScheduleEditor({
                 />
               </div>
               <div className="flex min-w-0 flex-col gap-1.5">
-                <Label htmlFor="destination">目的地</Label>
+                <Label htmlFor="destination" className="choice-sublabel">
+                  {choiceIcon(Flag)}
+                  目的地
+                </Label>
                 <Input
                   id="destination"
                   value={draft.destination}
@@ -770,7 +679,7 @@ export function ScheduleEditor({
         ) : null}
 
         {backfill ? null : draft.tag === "work" && draft.workKind !== "other" ? (
-          <Block label="内容">
+          <Block label="内容" icon={choiceIcon(BookOpen)}>
             {(() => {
               const meta = WORK_KIND_META[draft.workKind];
               const required = workKindRequiredField(draft.workKind);
@@ -842,7 +751,8 @@ export function ScheduleEditor({
           </Block>
         ) : (
           <Block>
-            <Label htmlFor="title">
+            <Label htmlFor="title" className="choice-inline-label">
+              {choiceIcon(Pencil)}
               {draft.tag === "work" ? WORK_KIND_META.other.primaryLabel : "标题"}
             </Label>
             <Input
@@ -861,7 +771,8 @@ export function ScheduleEditor({
         )}
 
         <Block>
-          <Label htmlFor="note">
+          <Label htmlFor="note" className="choice-inline-label">
+            {choiceIcon(StickyNote)}
             备注
             <span className="ml-1 font-normal text-[var(--color-ink-muted)]">
               选填
@@ -877,8 +788,11 @@ export function ScheduleEditor({
           />
         </Block>
 
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--color-line)] px-3.5 py-3">
-          <Label htmlFor="enabled">启用此日程</Label>
+        <div className="owner-enable">
+          <Label htmlFor="enabled" className="choice-inline-label">
+            {choiceIcon(Power)}
+            启用此日程
+          </Label>
           <Switch
             id="enabled"
             checked={draft.enabled}

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DayReplayEntry } from "@/components/DayReplayEntry";
@@ -11,6 +11,12 @@ import { on26 } from "@/lib/day-replay.fixtures";
 afterEach(() => {
   cleanup();
 });
+
+function choice(group: string, name: string) {
+  return within(screen.getByRole("group", { name: group })).getByRole("button", {
+    name,
+  });
+}
 
 describe("DayReplayEntry", () => {
   it("shows no UI when the Android bridge is missing", () => {
@@ -85,9 +91,8 @@ describe("DayReplayEntry", () => {
     expect((screen.getByLabelText("微信的标题") as HTMLInputElement).value).toBe(
       "微信",
     );
-    expect((screen.getByLabelText("微信的标签") as HTMLSelectElement).value).toBe(
-      "other",
-    );
+    expect(choice("微信的标签", "其他").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("replay-cue-card").style.transform).toBe("");
 
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "下一条" }));
@@ -96,7 +101,7 @@ describe("DayReplayEntry", () => {
     await user.click(screen.getByRole("button", { name: "上一条" }));
     expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
 
-    await user.selectOptions(screen.getByLabelText("微信的标签"), "social");
+    await user.click(choice("微信的标签", "社交"));
     await user.click(screen.getByRole("button", { name: "记下勾选的" }));
     expect(onCommit).toHaveBeenCalledTimes(1);
     const drafts = onCommit.mock.calls[0][0] as Record<string, unknown>[];
@@ -107,8 +112,9 @@ describe("DayReplayEntry", () => {
       owner: "self",
     });
     expect(JSON.parse(memory.get(APP_TAG_MEMORY_KEY)!)).toEqual({
-      "com.tencent.mm": "social",
+      "com.tencent.mm": { tag: "social", owner: "self" },
     });
+    expect(drafts[0]).not.toHaveProperty("gamePlatform");
   });
 
   it("points empty allowlist to settings data, without an editor", async () => {
@@ -186,7 +192,7 @@ describe("DayReplayEntry", () => {
         trigger={null}
       />,
     );
-    await user.selectOptions(screen.getByLabelText("微信的标签"), "life");
+    await user.click(choice("微信的标签", "生活"));
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "记下勾选的" }));
     expect(memory.get(APP_TAG_MEMORY_KEY)).toBeUndefined();
@@ -277,6 +283,221 @@ describe("DayReplayEntry", () => {
     expect(screen.getByText("线索 · 微信")).toBeTruthy();
     expect(screen.getByText("已补录")).toBeTruthy();
     expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("records entertainment platform and owner, then brings them back", async () => {
+    const user = userEvent.setup();
+    const memory = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        memory.set(key, value);
+      },
+    };
+    const readDay = () =>
+      JSON.stringify({
+        ok: true,
+        queryTime: on26(22, 0),
+        events: [
+          {
+            type: 1,
+            packageName: "com.tencent.tmgp.sgame",
+            timestamp: on26(20, 0),
+            label: "王者荣耀",
+          },
+          {
+            type: 2,
+            packageName: "com.tencent.tmgp.sgame",
+            timestamp: on26(20, 25),
+            label: "王者荣耀",
+          },
+        ],
+        calls: [],
+      });
+    const onCommit = vi.fn(async (_drafts: Record<string, unknown>[]) => undefined);
+    const view = render(
+      <DayReplayEntry
+        open
+        onOpenChange={() => undefined}
+        onCommit={onCommit}
+        bridge={{ readDay }}
+        storage={storage}
+        trigger={null}
+        couple={{ selfColor: "#13579b", partnerColor: "#445566" }}
+      />,
+    );
+    expect(choice("王者荣耀的归属", "自己的").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("dialog").style.getPropertyValue("--owner-theme")).toBe(
+      "#13579b",
+    );
+    expect(screen.queryByRole("group", { name: "王者荣耀的平台" })).toBeNull();
+    await user.click(choice("王者荣耀的标签", "娱乐"));
+    expect(choice("王者荣耀的归属", "自己的").getAttribute("aria-pressed")).toBe("true");
+    await user.click(choice("王者荣耀的平台", "手游"));
+    expect(choice("王者荣耀的归属", "自己的").getAttribute("aria-pressed")).toBe("true");
+    await user.click(choice("王者荣耀的归属", "对方的"));
+    expect(screen.getByRole("dialog").style.getPropertyValue("--owner-theme")).toBe(
+      "#445566",
+    );
+    await user.click(choice("王者荣耀的归属", "共同的"));
+    expect(screen.getByRole("dialog").style.getPropertyValue("--owner-theme")).toBe(
+      "#e2447a",
+    );
+    await user.click(choice("王者荣耀的归属", "对方的"));
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "记下勾选的" }));
+    expect(onCommit.mock.calls[0]?.[0]?.[0]).toMatchObject({
+      title: "王者荣耀",
+      tag: "game",
+      owner: "partner",
+      gamePlatform: "mobile",
+    });
+    expect(JSON.parse(memory.get(APP_TAG_MEMORY_KEY)!)).toEqual({
+      "com.tencent.tmgp.sgame": {
+        tag: "game",
+        owner: "partner",
+        gamePlatform: "mobile",
+      },
+    });
+
+    view.unmount();
+    render(
+      <DayReplayEntry
+        open
+        onOpenChange={() => undefined}
+        onCommit={async () => undefined}
+        bridge={{ readDay }}
+        storage={storage}
+        trigger={null}
+        couple={{ selfColor: "#13579b", partnerColor: "#445566" }}
+      />,
+    );
+    expect(choice("王者荣耀的标签", "娱乐").getAttribute("aria-pressed")).toBe("true");
+    expect(choice("王者荣耀的平台", "手游").getAttribute("aria-pressed")).toBe("true");
+    expect(choice("王者荣耀的归属", "对方的").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("dialog").style.getPropertyValue("--owner-theme")).toBe(
+      "#445566",
+    );
+    expect(screen.queryByText("工作类型")).toBeNull();
+    expect(screen.queryByLabelText("出发地")).toBeNull();
+    expect(screen.queryByText("通话渠道")).toBeNull();
+  });
+
+  it("drops the current app from the shortlist after it is blocked", async () => {
+    const user = userEvent.setup();
+    const memory = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        memory.set(key, value);
+      },
+    };
+    render(
+      <DayReplayEntry
+        open
+        onOpenChange={() => undefined}
+        onCommit={async () => undefined}
+        bridge={{
+          readDay: () =>
+            JSON.stringify({
+              ok: true,
+              queryTime: on26(22, 0),
+              events: [
+                {
+                  type: 1,
+                  packageName: "com.tencent.tmgp.sgame",
+                  timestamp: on26(20, 0),
+                  label: "王者荣耀",
+                },
+                {
+                  type: 2,
+                  packageName: "com.tencent.tmgp.sgame",
+                  timestamp: on26(20, 25),
+                  label: "王者荣耀",
+                },
+                {
+                  type: 1,
+                  packageName: "com.tencent.mm",
+                  timestamp: on26(21, 0),
+                  label: "微信",
+                },
+                {
+                  type: 2,
+                  packageName: "com.tencent.mm",
+                  timestamp: on26(21, 20),
+                  label: "微信",
+                },
+              ],
+              calls: [
+                {
+                  date: on26(19, 0),
+                  durationSeconds: 90,
+                  type: 1,
+                  e164: "+8613800138000",
+                },
+              ],
+            }),
+        }}
+        storage={storage}
+        trigger={null}
+      />,
+    );
+    expect(screen.getByText("线索 · 王者荣耀")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "加入黑名单" }));
+    expect(screen.queryByText("线索 · 王者荣耀")).toBeNull();
+    expect(screen.getByText("线索 · 微信")).toBeTruthy();
+    expect(JSON.parse(memory.get("desktop-schedule-widget:app-blocklist")!)).toEqual([
+      "com.tencent.tmgp.sgame",
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "应用黑名单" }));
+    expect(screen.getByRole("heading", { name: "应用黑名单" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "移除王者荣耀" }));
+    const closeButtons = screen.getAllByRole("button", { name: "关闭" });
+    await user.click(closeButtons[closeButtons.length - 1]);
+    expect(screen.getByText("线索 · 王者荣耀")).toBeTruthy();
+  });
+
+  it("does not offer blacklist on a call card", async () => {
+    const user = userEvent.setup();
+    const memory = new Map<string, string>([
+      [CALL_ALLOWLIST_STORAGE_KEY, JSON.stringify(["+8613800138000"])],
+    ]);
+    const storage = {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        memory.set(key, value);
+      },
+    };
+    render(
+      <DayReplayEntry
+        open
+        onOpenChange={() => undefined}
+        onCommit={async () => undefined}
+        bridge={{
+          readDay: () =>
+            JSON.stringify({
+              ok: true,
+              queryTime: on26(12, 0),
+              events: [],
+              calls: [
+                {
+                  date: on26(9, 0),
+                  durationSeconds: 90,
+                  type: 2,
+                  e164: "+8613800138000",
+                },
+              ],
+            }),
+        }}
+        storage={storage}
+        trigger={null}
+      />,
+    );
+    expect(screen.getByText("手机通话")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "加入黑名单" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "应用黑名单" }));
+    expect(screen.getByRole("heading", { name: "应用黑名单" })).toBeTruthy();
   });
 });
 
