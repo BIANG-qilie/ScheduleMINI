@@ -2,7 +2,7 @@ name: Try-out APK
 
 # 只把发布签名的 APK 作为工作流产物传出来。不创建 Release，不上传 Release，
 # 不打 tag，不写 Sealos / latest.json / android-latest.json。
-# 这条分支上的 push 会自动构建。没有 checkout_ref 时检出周报与图标的合并提交 d8d3acb。
+# 这条分支上的 push 会自动构建。没有 checkout_ref 时检出补录提交 fefefdb。
 on:
   push:
     branches:
@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       checkout_ref:
-        description: 要构建的 commit 或分支。不填则用周报与图标的合并提交 d8d3acb。不发布。
+        description: 要构建的 commit 或分支。不填则用补录提交 fefefdb。不发布。
         required: false
-        default: d8d3acbe01d02397bd157ed0ed4094e97af5c3da
+        default: fefefdbd8b76247a6735a414b49a7241393c36c3
         type: string
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.checkout_ref || 'd8d3acbe01d02397bd157ed0ed4094e97af5c3da' }}
+          ref: ${{ github.event.inputs.checkout_ref || 'fefefdbd8b76247a6735a414b49a7241393c36c3' }}
           fetch-depth: 0
 
       - name: Record source
