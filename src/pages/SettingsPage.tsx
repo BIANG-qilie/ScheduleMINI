@@ -27,6 +27,7 @@ import { PhoneGlance } from "@/components/PhoneGlance";
 import { CoexistenceBar } from "@/components/CoexistenceBar";
 import { CreateActionSheet } from "@/components/CreateActionSheet";
 import { CallAllowlistEditor } from "@/components/CallAllowlistEditor";
+import { AppBlocklistPage } from "@/components/AppBlocklistPage";
 import { DayReplayEntry } from "@/components/DayReplayEntry";
 import { DayMemoryController } from "@/components/DayMemoryPanel";
 import { hasDayReplayBridge } from "@/lib/day-replay-native";
@@ -291,6 +292,7 @@ export function SettingsPage() {
   };
   const clearSelection = () => setSelectedIds(new Set());
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [blocklistOpen, setBlocklistOpen] = useState(false);
   const [tagLabelOverrides, setTagLabelOverrides] = useState<TagLabelOverrides>(
     {},
   );
@@ -2100,6 +2102,17 @@ export function SettingsPage() {
 
           <TabsContent value={prefsTab} when="data">
             <CallAllowlistEditor refreshKey={prefsOpen && prefsTab === "data"} />
+            <button
+              type="button"
+              className="flex w-full items-center justify-between rounded-2xl border border-[var(--color-line)] px-4 py-3 text-left text-sm font-semibold"
+              onClick={() => setBlocklistOpen(true)}
+            >
+              应用黑名单
+              <ChevronLeft
+                className="h-4 w-4 rotate-180 text-[var(--color-ink-muted)]"
+                aria-hidden
+              />
+            </button>
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
@@ -2126,6 +2139,10 @@ export function SettingsPage() {
           </TabsContent>
         </Tabs>
       </Dialog>
+      <AppBlocklistPage
+        open={blocklistOpen}
+        onOpenChange={setBlocklistOpen}
+      />
 
       <CreateActionSheet
         open={createSheetOpen}

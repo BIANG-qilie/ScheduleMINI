@@ -13,6 +13,7 @@ import {
 import {
   buildReplayCues,
   buildShortReplayCues,
+  collectSeenReplayApps,
   confirmReplayDrafts,
   cueDisplayLabel,
   matchAllowlistedCalls,
@@ -221,6 +222,57 @@ describe("schedule drafts", () => {
     expect(ScheduleItemSchema.safeParse(drafts[0]).success).toBe(true);
     expect(drafts[0].start).not.toBe(drafts[0].end);
   });
+
+  it("writes owner and game platform chosen on an entertainment cue", () => {
+    const { drafts, rejected } = confirmReplayDrafts(
+      [
+        {
+          cue: {
+            kind: "app",
+            label: "王者荣耀",
+            packageName: "com.tencent.tmgp.sgame",
+            start: on26(20, 0),
+            end: on26(20, 25),
+          },
+          checked: true,
+          title: "王者荣耀",
+          tag: "game",
+          owner: "partner",
+          gamePlatform: "mobile",
+        },
+        {
+          cue: {
+            kind: "app",
+            label: "微信",
+            packageName: "com.tencent.mm",
+            start: on26(21, 0),
+            end: on26(21, 20),
+          },
+          checked: true,
+          title: "微信",
+          tag: "social",
+          owner: "shared",
+          gamePlatform: "pc",
+        },
+      ],
+      () => "draft-game",
+    );
+    expect(rejected).toBe(0);
+    expect(drafts[0]).toMatchObject({
+      title: "王者荣耀",
+      tag: "game",
+      owner: "partner",
+      gamePlatform: "mobile",
+    });
+    expect(drafts[1]).toMatchObject({
+      title: "微信",
+      tag: "social",
+      owner: "shared",
+    });
+    expect(drafts[1]).not.toHaveProperty("gamePlatform");
+    expect(ScheduleItemSchema.safeParse(drafts[0]).success).toBe(true);
+    expect(ScheduleItemSchema.safeParse(drafts[1]).success).toBe(true);
+  });
 });
 
 describe("bridge payload", () => {
@@ -301,7 +353,213 @@ describe("shortlistReplayCues", () => {
   it("locks working constants for min duration, merge gap, and app cue cap", () => {
     expect(SHORTLIST_MIN_DURATION_MS).toBe(60_000);
     expect(SHORTLIST_SAME_APP_MERGE_GAP_MS).toBe(120_000);
-    expect(SHORTLIST_MAX_APP_CUES).toBe(8);
+    expect(SHORTLIST_MAX_APP_CUES).toBe(16);
+  });
+
+  it("merges same-app spans under a minute before the one-minute cutoff", () => {
+    expect(
+      shortlistReplayCues({
+        spans: [
+          {
+            packageName: "com.tencent.tmgp.sgame",
+            label: "王者荣耀",
+            start: on26(20, 0),
+            end: on26(20, 0, 40),
+          },
+          {
+            packageName: "com.tencent.tmgp.sgame",
+            label: "王者荣耀",
+            start: on26(20, 1, 10),
+            end: on26(20, 1, 50),
+          },
+        ],
+        matchedCalls: [],
+      }),
+    ).toEqual([
+      {
+        kind: "app",
+        label: "王者荣耀",
+        packageName: "com.tencent.tmgp.sgame",
+        start: on26(20, 0),
+        end: on26(20, 1, 50),
+      },
+    ]);
+  });
+
+  it("drops a same-app merge that is still under one minute", () => {
+    expect(
+      shortlistReplayCues({
+        spans: [
+          {
+            packageName: "com.tencent.tmgp.sgame",
+            label: "王者荣耀",
+            start: on26(20, 0),
+            end: on26(20, 0, 20),
+          },
+          {
+            packageName: "com.tencent.tmgp.sgame",
+            label: "王者荣耀",
+            start: on26(20, 0, 30),
+            end: on26(20, 0, 50),
+          },
+        ],
+        matchedCalls: [],
+      }),
+    ).toEqual([]);
+  });
+
+  it("does not merge same-app spans whose gap is over two minutes", () => {
+    expect(
+      shortlistReplayCues({
+        spans: [
+          {
+            packageName: "com.tencent.tmgp.sgame",
+            label: "王者荣耀",
+            start: on26(20, 0),
+            end: on26(20, 0, 40),
+          },
+          {
+            packageName: "com.tencent.tmgp.sgame",
+            label: "王者荣耀",
+            start: on26(20, 2, 41),
+            end: on26(20, 3, 21),
+          },
+        ],
+        matchedCalls: [],
+      }),
+    ).toEqual([]);
+  });
+
+  it("keeps nine app cues when the day has more than eight", () => {
+    const spans = Array.from({ length: 9 }, (_, index) => ({
+      packageName: `com.example.keep${index}`,
+      label: `留${index}`,
+      start: on26(8, 0) + index * 120_000,
+      end: on26(8, 0) + index * 120_000 + 90_000,
+    }));
+    expect(
+      shortlistReplayCues({ spans, matchedCalls: [] }).filter(
+        (cue) => cue.kind === "app",
+      ),
+    ).toHaveLength(9);
+  });
+
+  it("keeps the 16 longest app cues and does not count calls", () => {
+    const spans = Array.from({ length: 18 }, (_, index) => ({
+      packageName: `com.example.app${index}`,
+      label: `应用${index}`,
+      start: on26(8, 0) + index * 60_000,
+      end: on26(8, 0) + index * 60_000 + (index + 1) * 60_000,
+    }));
+    const cues = shortlistReplayCues({
+      spans,
+      matchedCalls: [
+        { title: PHONE_CALL_TITLE, start: on26(7, 0), end: on26(7, 5) },
+      ],
+    });
+    const apps = cues.filter((cue) => cue.kind === "app");
+    expect(apps).toHaveLength(16);
+    expect(cues.filter((cue) => cue.kind === "call")).toHaveLength(1);
+    expect(
+      apps.some(
+        (cue) => cue.kind === "app" && cue.packageName === "com.example.app0",
+      ),
+    ).toBe(false);
+    expect(
+      apps.some(
+        (cue) => cue.kind === "app" && cue.packageName === "com.example.app1",
+      ),
+    ).toBe(false);
+    expect(
+      apps.some(
+        (cue) => cue.kind === "app" && cue.packageName === "com.example.app17",
+      ),
+    ).toBe(true);
+  });
+
+  it("omits blocked packages and still lists calls", () => {
+    expect(
+      shortlistReplayCues({
+        spans: [
+          {
+            packageName: "com.tencent.tmgp.sgame",
+            label: "王者荣耀",
+            start: on26(20, 0),
+            end: on26(20, 30),
+          },
+          {
+            packageName: "com.tencent.mm",
+            label: "微信",
+            start: on26(21, 0),
+            end: on26(21, 20),
+          },
+        ],
+        matchedCalls: [
+          { title: PHONE_CALL_TITLE, start: on26(19, 0), end: on26(19, 3) },
+        ],
+        blockedPackages: ["com.tencent.tmgp.sgame"],
+      }).map((cue) => (cue.kind === "app" ? cue.packageName : cue.kind)),
+    ).toEqual(["call", "com.tencent.mm"]);
+  });
+
+  it("lists apps seen in phone records without shells or this app", () => {
+    expect(
+      collectSeenReplayApps([
+        {
+          queryTime: on26(23, 0),
+          events: [
+            {
+              type: 1,
+              packageName: "com.android.launcher3",
+              timestamp: on26(8, 0),
+              label: "Launcher",
+            },
+            {
+              type: 2,
+              packageName: "com.android.launcher3",
+              timestamp: on26(8, 10),
+              label: "Launcher",
+            },
+            {
+              type: 1,
+              packageName: "com.desktop.schedule",
+              timestamp: on26(8, 10),
+              label: "念念笔记",
+            },
+            {
+              type: 2,
+              packageName: "com.desktop.schedule",
+              timestamp: on26(8, 20),
+              label: "念念笔记",
+            },
+            {
+              type: 1,
+              packageName: "com.android.chrome",
+              timestamp: on26(9, 0),
+              label: "",
+            },
+            {
+              type: 2,
+              packageName: "com.android.chrome",
+              timestamp: on26(9, 0, 10),
+              label: "",
+            },
+            {
+              type: 1,
+              packageName: "com.tencent.tmgp.sgame",
+              timestamp: on26(20, 0),
+              label: "王者荣耀",
+            },
+            {
+              type: 2,
+              packageName: "com.tencent.tmgp.sgame",
+              timestamp: on26(20, 1),
+              label: "王者荣耀",
+            },
+          ],
+        },
+      ]).map((app) => app.label),
+    ).toEqual(["王者荣耀", "chrome"]);
   });
 
   it("uses the package last segment when the bridge sent an empty label", () => {

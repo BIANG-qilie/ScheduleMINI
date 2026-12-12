@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { AppBlocklistPage } from "@/components/AppBlocklistPage";
 import {
   readCallAllowlist,
   type KeyValueStore,
 } from "@/lib/call-allowlist";
+import { readAppBlocklist, writeAppBlocklist } from "@/lib/app-blocklist";
 import {
-  defaultTagForApp,
-  rememberAppTags,
+  rememberAppCues,
+  rememberedAppCue,
 } from "@/lib/app-tag-memory";
 import {
   annotateReplayCues,
@@ -19,7 +21,10 @@ import {
 import {
   formatDateKey,
   formatTagLabel,
+  GAME_PLATFORM_OPTIONS,
   SCHEDULE_TAG_OPTIONS,
+  type GamePlatform,
+  type ItemOwner,
   type ScheduleTag,
 } from "@/lib/config";
 import {
@@ -43,23 +48,50 @@ import {
 } from "@/lib/day-replay-native";
 import { createId } from "@/lib/utils";
 
-type RowState = ReplaySelection & { filled: boolean };
+type RowState = ReplaySelection & {
+  filled: boolean;
+  owner: ItemOwner;
+  gamePlatform: GamePlatform | "";
+};
+
+const OWNER_OPTIONS: { id: ItemOwner; label: string }[] = [
+  { id: "self", label: "自己的" },
+  { id: "partner", label: "对方的" },
+  { id: "shared", label: "共同的" },
+];
+
+function cueKey(cue: ReplayCue) {
+  if (cue.kind === "call") return `call:${cue.start}:${cue.end}`;
+  return `app:${cue.packageName}:${cue.start}:${cue.end}`;
+}
 
 function rowsFromAnnotated(
   annotated: { cue: ReplayCue; filled: boolean }[],
   storage?: KeyValueStore,
 ): RowState[] {
-  return annotated.map(({ cue, filled }) =>
-    cue.kind === "call"
-      ? { cue, checked: false, title: cue.title, tag: "call", filled }
-      : {
-          cue,
-          checked: false,
-          title: cue.label,
-          tag: defaultTagForApp(cue.packageName, storage),
-          filled,
-        },
-  );
+  return annotated.map(({ cue, filled }) => {
+    if (cue.kind === "call") {
+      return {
+        cue,
+        checked: false,
+        title: cue.title,
+        tag: "call" as const,
+        owner: "self" as const,
+        gamePlatform: "" as const,
+        filled,
+      };
+    }
+    const memory = rememberedAppCue(cue.packageName, storage);
+    return {
+      cue,
+      checked: false,
+      title: cue.label,
+      tag: memory.tag,
+      owner: memory.owner,
+      gamePlatform: memory.gamePlatform ?? "",
+      filled,
+    };
+  });
 }
 
 type ScheduleOnceSource = {
@@ -115,6 +147,7 @@ export function DayReplayEntry({
   const [allowlist, setAllowlist] = useState<string[]>([]);
   const [rows, setRows] = useState<RowState[]>([]);
   const [busy, setBusy] = useState(false);
+  const [blocklistOpen, setBlocklistOpen] = useState(false);
   const [swipeX, setSwipeX] = useState(0);
   const [touchStart, setTouchStart] = useState<number | null>(null);
 
@@ -144,12 +177,14 @@ export function DayReplayEntry({
     nextPayload: Extract<DayReplayRead, { ok: true }>,
     numbers: string[],
     dateKey: string,
+    keepEdits: boolean,
   ) => {
     const cues = buildShortReplayCues({
       events: nextPayload.events,
       calls: nextPayload.calls,
       allowlist: numbers,
       queryTime: nextPayload.queryTime,
+      blockedPackages: readAppBlocklist(storage),
     });
     const liveIds = new Set(
       (scheduleItems ?? []).flatMap((item) => (item.id ? [item.id] : [])),
@@ -165,11 +200,28 @@ export function DayReplayEntry({
       }),
       storage,
     );
-    setRows(nextRows);
-    setCardIndex(0);
+    setRows((current) => {
+      if (!keepEdits) return nextRows;
+      const previous = new Map(current.map((row) => [cueKey(row.cue), row]));
+      return nextRows.map((row) => {
+        const old = previous.get(cueKey(row.cue));
+        if (!old) return row;
+        return {
+          ...row,
+          checked: old.checked,
+          title: old.title,
+          tag: old.tag,
+          owner: old.owner,
+          gamePlatform: old.gamePlatform,
+        };
+      });
+    });
+    setCardIndex((index) =>
+      keepEdits ? Math.min(index, Math.max(0, nextRows.length - 1)) : 0,
+    );
   };
 
-  const load = (offset: number) => {
+  const load = (offset: number, keepEdits = false) => {
     setLoading(true);
     setError(null);
     setFormError(null);
@@ -194,7 +246,7 @@ export function DayReplayEntry({
         );
         return;
       }
-      fillRows(parsed, numbers, dateKey);
+      fillRows(parsed, numbers, dateKey, keepEdits);
     } catch {
       setRows([]);
       setError("读不到这一天的记录。");
@@ -217,11 +269,21 @@ export function DayReplayEntry({
     rememberReplayMarks(marks, storage);
     try {
       await onCommit(drafts);
-      rememberAppTags(
+      rememberAppCues(
         rows.flatMap((row) => {
           if (!row.checked || row.cue.kind !== "app") return [];
           if (!row.tag) return [];
-          return [{ packageName: row.cue.packageName, tag: row.tag }];
+          return [
+            {
+              packageName: row.cue.packageName,
+              tag: row.tag,
+              owner: row.owner,
+              gamePlatform:
+                row.tag === "game" && row.gamePlatform
+                  ? row.gamePlatform
+                  : undefined,
+            },
+          ];
         }),
         storage,
       );
@@ -253,6 +315,18 @@ export function DayReplayEntry({
     if (rows.length === 0) return;
     setCardIndex(Math.min(Math.max(0, next), rows.length - 1));
     setSwipeX(0);
+  };
+
+  const blockPackage = (packageName: string) => {
+    const current = readAppBlocklist(storage);
+    if (!current.includes(packageName)) {
+      writeAppBlocklist([...current, packageName], storage);
+    }
+    const remaining = rows.filter(
+      (row) => row.cue.kind !== "app" || row.cue.packageName !== packageName,
+    );
+    setRows(remaining);
+    setCardIndex((index) => Math.min(index, Math.max(0, remaining.length - 1)));
   };
 
   let triggerNode: ReactNode = null;
@@ -426,6 +500,69 @@ export function DayReplayEntry({
                           </option>
                         ))}
                       </select>
+                      {active.tag === "game" ? (
+                        <label className="mt-2 block text-xs text-[var(--color-ink-muted)]">
+                          平台
+                          <select
+                            className="mt-1 h-10 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 text-sm text-[var(--color-ink)]"
+                            aria-label={`${active.cue.label}的平台`}
+                            value={active.gamePlatform}
+                            onChange={(event) => {
+                              const gamePlatform = event.target.value as
+                                | GamePlatform
+                                | "";
+                              setRows((current) =>
+                                current.map((item, itemIndex) =>
+                                  itemIndex === cardIndex
+                                    ? { ...item, gamePlatform }
+                                    : item,
+                                ),
+                              );
+                            }}
+                          >
+                            <option value="">未选</option>
+                            {GAME_PLATFORM_OPTIONS.map((option) => (
+                              <option key={option.id} value={option.id}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : null}
+                      <label className="mt-2 block text-xs text-[var(--color-ink-muted)]">
+                        归属
+                        <select
+                          className="mt-1 h-10 w-full rounded-xl border border-[var(--color-line)] bg-[var(--color-bg)] px-3 text-sm text-[var(--color-ink)]"
+                          aria-label={`${active.cue.label}的归属`}
+                          value={active.owner}
+                          onChange={(event) => {
+                            const owner = event.target.value as ItemOwner;
+                            setRows((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === cardIndex
+                                  ? { ...item, owner }
+                                  : item,
+                              ),
+                            );
+                          }}
+                        >
+                          {OWNER_OPTIONS.map((option) => (
+                            <option key={option.id} value={option.id}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        className="mt-3 text-xs text-[var(--color-ink-muted)] underline-offset-2 hover:underline"
+                        onClick={() => {
+                          if (active.cue.kind !== "app") return;
+                          blockPackage(active.cue.packageName);
+                        }}
+                      >
+                        加入黑名单
+                      </button>
                     </>
                   )}
                   <label className="mt-3 flex items-center gap-2 text-sm text-[var(--color-ink)]">
@@ -468,6 +605,13 @@ export function DayReplayEntry({
             </div>
           ) : null}
 
+          <button
+            type="button"
+            className="text-xs text-[var(--color-ink-muted)] underline-offset-2 hover:underline"
+            onClick={() => setBlocklistOpen(true)}
+          >
+            应用黑名单
+          </button>
           {allowlist.length === 0 ? (
             <p className="text-xs leading-relaxed text-[var(--color-ink-muted)]">
               号码名单为空时通话不会出现；到 设置 → 数据 里改。
@@ -475,6 +619,15 @@ export function DayReplayEntry({
           ) : null}
         </div>
       </Dialog>
+      <AppBlocklistPage
+        open={blocklistOpen}
+        onOpenChange={(next) => {
+          setBlocklistOpen(next);
+          if (!next) load(dayOffset, true);
+        }}
+        storage={storage}
+        bridge={resolved ?? null}
+      />
     </>
   );
 }

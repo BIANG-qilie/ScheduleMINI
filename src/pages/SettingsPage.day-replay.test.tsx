@@ -29,4 +29,17 @@ describe("SettingsPage main section", () => {
     expect(css).not.toContain("phone-replay-badge");
     expect(replay).toContain("已补录");
   });
+
+  it("opens the same app blocklist page from settings data and replay", () => {
+    const settings = readFileSync(new URL("./SettingsPage.tsx", import.meta.url), "utf8");
+    const replay = readFileSync(
+      new URL("../components/DayReplayEntry.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(settings).toContain('from "@/components/AppBlocklistPage"');
+    expect(replay).toContain('from "@/components/AppBlocklistPage"');
+    expect(settings).toMatch(/when="data"[\s\S]*应用黑名单/);
+    expect(replay).toContain("应用黑名单");
+    expect(replay).toContain("<AppBlocklistPage");
+  });
 });

@@ -1,7 +1,10 @@
 import {
+  GamePlatformSchema,
   ScheduleItemSchema,
   formatDateKey,
   toHhmm,
+  type GamePlatform,
+  type ItemOwner,
   type ScheduleTag,
 } from "@/lib/config";
 
@@ -63,7 +66,7 @@ export const SELF_PACKAGE_PREFIX = "com.desktop.schedule";
  */
 export const SHORTLIST_MIN_DURATION_MS = 60_000;
 export const SHORTLIST_SAME_APP_MERGE_GAP_MS = 2 * 60_000;
-export const SHORTLIST_MAX_APP_CUES = 8;
+export const SHORTLIST_MAX_APP_CUES = 16;
 
 export type ExistingOnceSpan = {
   start: number;
@@ -141,7 +144,8 @@ export type ReplayScheduleDraft = {
   endDate?: string;
   tag: ScheduleTag;
   skippedDates: string[];
-  owner: "self";
+  owner: ItemOwner;
+  gamePlatform?: GamePlatform;
   durationMinutes: number;
   callChannel?: "phone";
 };
@@ -151,6 +155,8 @@ export type ReplaySelection = {
   checked: boolean;
   title: string;
   tag: ScheduleTag | "";
+  owner?: ItemOwner;
+  gamePlatform?: GamePlatform | "";
 };
 
 export type DayReplayRead =
@@ -409,12 +415,14 @@ export function buildReplayCues(input: {
 
 /**
  * 已配对的前台时段 + 已匹配通话 + 当天已有仅一次 → 确认用短清单。
- * 闪一下、壳、本包、完全落在已有仅一次里的时段不出现；通话规则不放宽。
+ * 壳、本包、黑名单、完全落在已有仅一次里的时段不出现。
+ * 同一应用先按间隔合并，再丢掉仍不足一分钟的；应用线索最多 16 条。通话另列，不占这 16 条。
  */
 export function shortlistReplayCues(input: {
   spans: readonly ForegroundSpan[];
   matchedCalls: readonly MatchedCall[];
   existingOnce?: readonly ExistingOnceSpan[];
+  blockedPackages?: readonly string[];
   minDurationMs?: number;
   mergeGapMs?: number;
   maxAppCues?: number;
@@ -423,21 +431,29 @@ export function shortlistReplayCues(input: {
   const mergeGapMs = input.mergeGapMs ?? SHORTLIST_SAME_APP_MERGE_GAP_MS;
   const maxAppCues = input.maxAppCues ?? SHORTLIST_MAX_APP_CUES;
   const existingOnce = input.existingOnce ?? [];
+  const blocked = new Set(
+    (input.blockedPackages ?? [])
+      .map((packageName) => packageName.trim())
+      .filter((packageName) => packageName !== ""),
+  );
 
   const filtered = input.spans.filter((span) => {
-    if (isShellPackage(span.packageName) || isSelfPackage(span.packageName)) {
+    const packageName = span.packageName.trim();
+    if (isShellPackage(packageName) || isSelfPackage(packageName)) {
       return false;
     }
-    if (span.end - span.start < minDurationMs) return false;
+    if (blocked.has(packageName)) return false;
     if (fullyCoveredByOnce(span.start, span.end, existingOnce)) return false;
     const coveredByCall = input.matchedCalls.some((call) =>
       overlaps(span.start, span.end, call.start, call.end),
     );
-    if (isPhonePackage(span.packageName) && coveredByCall) return false;
+    if (isPhonePackage(packageName) && coveredByCall) return false;
     return true;
   });
 
-  const merged = mergeSameAppSpans(filtered, mergeGapMs);
+  const merged = mergeSameAppSpans(filtered, mergeGapMs).filter(
+    (span) => span.end - span.start >= minDurationMs,
+  );
   const ranked = merged
     .slice()
     .sort(
@@ -475,6 +491,7 @@ export function buildShortReplayCues(input: {
   allowlist: readonly string[];
   queryTime: number;
   existingOnce?: readonly ExistingOnceSpan[];
+  blockedPackages?: readonly string[];
 }): ReplayCue[] {
   return shortlistReplayCues({
     spans: pairForegroundSpans(input.events, input.queryTime),
@@ -484,7 +501,45 @@ export function buildShortReplayCues(input: {
       input.queryTime,
     ),
     existingOnce: input.existingOnce,
+    blockedPackages: input.blockedPackages,
   });
+}
+
+export type SeenReplayApp = {
+  packageName: string;
+  label: string;
+};
+
+/** 近几日手机记录里出现过、且不是内置壳或本包的应用。 */
+export function collectSeenReplayApps(
+  days: readonly { events: readonly UsageEvent[]; queryTime: number }[],
+): SeenReplayApp[] {
+  const labels = new Map<string, string>();
+  const named = new Set<string>();
+  for (const day of days) {
+    for (const span of pairForegroundSpans(day.events, day.queryTime)) {
+      const packageName = span.packageName.trim();
+      if (
+        !packageName ||
+        isShellPackage(packageName) ||
+        isSelfPackage(packageName)
+      ) {
+        continue;
+      }
+      const hasName = span.label.trim() !== "";
+      if (!labels.has(packageName) || (hasName && !named.has(packageName))) {
+        labels.set(packageName, cueDisplayLabel(span.label, packageName));
+        if (hasName) named.add(packageName);
+      }
+    }
+  }
+  return [...labels.entries()]
+    .map(([packageName, label]) => ({ packageName, label }))
+    .sort(
+      (a, b) =>
+        a.label.localeCompare(b.label, "zh") ||
+        a.packageName.localeCompare(b.packageName),
+    );
 }
 
 /** 当天已有的仅一次日程 → 毫秒区间，供短清单去掉完全重叠的前台。 */
@@ -605,7 +660,12 @@ function projectSpan(startMs: number, endMs: number) {
 
 function draftFromCue(
   cue: ReplayCue,
-  edits: { title: string; tag: ScheduleTag | "" },
+  edits: {
+    title: string;
+    tag: ScheduleTag | "";
+    owner?: ItemOwner;
+    gamePlatform?: GamePlatform | "";
+  },
   id: string,
 ): ReplayScheduleDraft | null {
   const projected = projectSpan(cue.start, cue.end);
@@ -626,17 +686,23 @@ function draftFromCue(
   const title = edits.title.trim() || cue.label.trim();
   if (!title) return null;
   if (!SCHEDULE_TAGS.has(edits.tag as ScheduleTag)) return null;
-  return {
+  const tag = edits.tag as ScheduleTag;
+  const draft: ReplayScheduleDraft = {
     id,
     ...projected,
     title,
     weekdays: [],
     enabled: true,
     recurrence: "once",
-    tag: edits.tag as ScheduleTag,
+    tag,
     skippedDates: [],
-    owner: "self",
+    owner: edits.owner ?? "self",
   };
+  if (tag === "game" && edits.gamePlatform) {
+    const platform = GamePlatformSchema.safeParse(edits.gamePlatform);
+    if (platform.success) draft.gamePlatform = platform.data;
+  }
+  return draft;
 }
 
 export type ReplayCueMark = {

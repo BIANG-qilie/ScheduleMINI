@@ -4,6 +4,8 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
+const dismissStack: Array<() => void> = [];
+
 type DialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -46,13 +48,20 @@ export function Dialog({
 
   React.useEffect(() => {
     if (!open) return;
+    const dismiss = () => onOpenChange(false);
+    dismissStack.push(dismiss);
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (dismissStack[dismissStack.length - 1] !== dismiss) return;
       event.preventDefault();
       onOpenChange(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      const index = dismissStack.lastIndexOf(dismiss);
+      if (index >= 0) dismissStack.splice(index, 1);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [open, onOpenChange]);
 
   if (!open) return null;
