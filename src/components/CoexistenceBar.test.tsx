@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoexistenceBar } from "@/components/CoexistenceBar";
+import { CoexistenceNodesReview } from "@/components/CoexistenceNodes";
 import { defaultConfig } from "@/lib/config";
 import { useConfigStore } from "@/store/config-store";
 
@@ -252,13 +253,13 @@ describe("结束共处先编辑再填入", () => {
 describe("共处节点", () => {
   it("顶栏不放截断", () => {
     render(<CoexistenceBar />);
-    expect(screen.queryByRole("button", { name: /截断/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /分割/ })).toBeNull();
   });
 
   it("此刻可以按当前分钟截断，关掉结束页后还在", async () => {
     const user = userEvent.setup();
     render(<CoexistenceBar timeline />);
-    await user.click(screen.getByRole("button", { name: "截断 10:21" }));
+    await user.click(screen.getByRole("button", { name: "分割 10:21" }));
     expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes?.cuts).toEqual([
       "10:21",
     ]);
@@ -276,9 +277,9 @@ describe("共处节点", () => {
   it("同一分钟再截一次会说明已经截过", async () => {
     const user = userEvent.setup();
     render(<CoexistenceBar timeline />);
-    await user.click(screen.getByRole("button", { name: "截断 10:21" }));
-    await user.click(screen.getByRole("button", { name: "截断 10:21" }));
-    expect(screen.getByRole("alert").textContent).toContain("这一分钟已经截过");
+    await user.click(screen.getByRole("button", { name: "分割 10:21" }));
+    await user.click(screen.getByRole("button", { name: "分割 10:21" }));
+    expect(screen.getByRole("alert").textContent).toContain("这一分钟已经有分割点");
     expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes?.cuts).toEqual([
       "10:21",
     ]);
@@ -342,8 +343,8 @@ describe("共处节点", () => {
     });
     render(<CoexistenceBar timeline />);
     await user.click(screen.getByRole("button", { name: /^结束$/ }));
-    await user.click(screen.getByRole("button", { name: "截断点 10:00" }));
-    fireEvent.change(screen.getByLabelText("截断点时间"), {
+    await user.click(screen.getByRole("button", { name: "分割点 10:00" }));
+    fireEvent.change(screen.getByLabelText("分割点时间"), {
       target: { value: "09:40" },
     });
     expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes).toEqual({
@@ -351,12 +352,74 @@ describe("共处节点", () => {
       texts: ["散步", "吃饭", "回家"],
     });
 
-    await user.click(screen.getByRole("button", { name: "截断点 09:40" }));
+    await user.click(screen.getByRole("button", { name: "分割点 09:40" }));
     await user.click(screen.getByRole("button", { name: "去掉" }));
     expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes).toEqual({
       cuts: ["09:10"],
       texts: ["散步", "吃饭 · 回家"],
     });
+  });
+
+  it("长按菱形拖动改分割时间，短按只选中", async () => {
+    const user = userEvent.setup();
+    session({
+      startedAt: "2026-12-13T21:47:00.000Z",
+      coexistenceNodes: {
+        cuts: ["23:33", "01:20"],
+        texts: ["散步", "吃饭", "回家"],
+      },
+    });
+    vi.setSystemTime(new Date("2026-12-14T04:01:00.000Z"));
+    render(<CoexistenceBar timeline />);
+    await user.click(screen.getByRole("button", { name: /^结束$/ }));
+
+    const diamond = screen.getByRole("button", { name: "分割点 23:33" });
+    fireEvent.click(diamond);
+    expect((screen.getByLabelText("分割点时间") as HTMLInputElement).value).toBe("23:33");
+    expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes?.cuts).toEqual([
+      "23:33",
+      "01:20",
+    ]);
+
+    const track = diamond.closest(".coex-axis-track") as HTMLElement;
+    track.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 3740,
+        bottom: 30,
+        width: 3740,
+        height: 30,
+        toJSON() {
+          return {};
+        },
+      }) as DOMRect;
+
+    fireEvent.pointerDown(diamond, { button: 0, clientX: 1060, clientY: 12, pointerId: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    fireEvent.pointerMove(diamond, { clientX: 1360, clientY: 12, pointerId: 1 });
+    fireEvent.pointerUp(diamond, { clientX: 1360, clientY: 12, pointerId: 1 });
+
+    expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes).toEqual({
+      cuts: ["00:03", "01:20"],
+      texts: ["散步", "吃饭", "回家"],
+    });
+    expect((screen.getByLabelText("分割点时间") as HTMLInputElement).value).toBe("00:03");
+    expect(screen.getByText("21:47–00:03")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "去掉" })).toBeTruthy();
+  });
+
+  it("回看只能点某一段，分割点不能拖", () => {
+    render(
+      <CoexistenceNodesReview
+        range={{ date: "2026-12-13", start: "21:47", end: "04:01" }}
+        nodes={{ cuts: ["23:33", "01:20"], texts: ["散步", "吃饭", "回家"] }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /分割点/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /21:47–23:33/ })).toBeTruthy();
   });
 
   it("暂停不另开一个截断点", async () => {

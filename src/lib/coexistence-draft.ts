@@ -99,7 +99,7 @@ export function validateCoexistenceItemDraft(draft: CoexistenceItemDraft): strin
       { date: draft.date, start: draft.start, end: draft.end },
       nodes,
     );
-    if (!assessed.ok) return assessed.message ?? "截断点不在这段时间里";
+    if (!assessed.ok) return assessed.message ?? "分割点不在这段时间里";
   }
   const parsed = ScheduleItemSchema.safeParse({
     id: "coex-draft",

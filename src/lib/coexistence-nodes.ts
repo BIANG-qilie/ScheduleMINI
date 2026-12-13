@@ -181,11 +181,11 @@ function problemText(status: Exclude<CutStatus, "inside">, at: string) {
     case "edge-end":
       return `${at} 落在结束上`;
     case "duplicate":
-      return `${at} 和已有截断点重合`;
+      return `${at} 和已有分割点重合`;
     case "many":
       return `${at} 对上了不止一个时刻`;
     case "order":
-      return "截断点顺序乱了";
+      return "分割点顺序乱了";
     default:
       return `${at} 不在这段时间里`;
   }
@@ -324,9 +324,9 @@ export function addCut(
   if (!TIME_RE.test(hhmm)) return { ok: false, message: "时间格式应为 HH:mm" };
   const base = normalizeCoexistenceNodes(nodes) ?? { cuts: [], texts: [""] };
   if (base.cuts.includes(hhmm)) {
-    return { ok: false, message: `${hhmm} 和已有截断点重合` };
+    return { ok: false, message: `${hhmm} 和已有分割点重合` };
   }
-  if (base.cuts.length >= 48) return { ok: false, message: "放不下更多截断点" };
+  if (base.cuts.length >= 48) return { ok: false, message: "放不下更多分割点" };
   const hit = classifyClock(bounds, hhmm, "fixed");
   if (!(hit instanceof Date)) return rejectClock(hit, hhmm);
   return { ok: true, nodes: placeBoundary(base, bounds, hhmm, "", "fixed") };
@@ -346,7 +346,7 @@ export function addOpenCut(
   }
   const hhmm = clockOf(now);
   const base = normalizeCoexistenceNodes(nodes) ?? { cuts: [], texts: [""] };
-  if (base.cuts.includes(hhmm)) return { ok: false, message: "这一分钟已经截过" };
+  if (base.cuts.includes(hhmm)) return { ok: false, message: "这一分钟已经有分割点" };
   const bounds = { startAt: startedAt, endAt: nowMinute };
   const hit = classifyClock(bounds, hhmm, "open");
   if (hit === "many") return { ok: false, message: `${hhmm} 对上了不止一个时刻` };
@@ -398,10 +398,10 @@ export function moveCut(
   if (!bounds) return { ok: false, message: "这段时间不成立" };
   if (!TIME_RE.test(hhmm)) return { ok: false, message: "时间格式应为 HH:mm" };
   if (index < 0 || index >= nodes.cuts.length) {
-    return { ok: false, message: "没有这个截断点" };
+    return { ok: false, message: "没有这个分割点" };
   }
   if (nodes.cuts.some((cut, cursor) => cursor !== index && cut === hhmm)) {
-    return { ok: false, message: `${hhmm} 和已有截断点重合` };
+    return { ok: false, message: `${hhmm} 和已有分割点重合` };
   }
   const hit = classifyClock(bounds, hhmm, "fixed");
   if (!(hit instanceof Date)) return rejectClock(hit, hhmm);
@@ -414,6 +414,30 @@ export function moveCut(
     ),
   };
   return { ok: true, nodes: placeBoundary(rest, bounds, hhmm, following, "fixed") };
+}
+
+/** 把分割点拖到时间轴上的某一刻，再收进左右空档里最近的一分钟。 */
+export function dragCutTo(
+  nodes: CoexistenceNodes,
+  range: NodeRange,
+  index: number,
+  targetMs: number,
+): NodeEdit {
+  const viewed = assessNodes(range, nodes);
+  if (!viewed.ok) return { ok: false, message: viewed.message ?? "分割点不在这段时间里" };
+  const left = viewed.segments[index];
+  const right = viewed.segments[index + 1];
+  if (!left || !right || !Number.isFinite(targetMs)) {
+    return { ok: false, message: "没有这个分割点" };
+  }
+  const min = left.startMs + 60_000;
+  const max = right.endMs - 60_000;
+  if (min > max) return { ok: false, message: "没有空档" };
+  const rounded = Math.round(targetMs / 60_000) * 60_000;
+  const clamped = Math.min(max, Math.max(min, rounded));
+  const hhmm = clockOf(new Date(clamped));
+  if (nodes.cuts[index] === hhmm) return { ok: true, nodes };
+  return moveCut(nodes, range, index, hhmm);
 }
 
 export function removeCut(nodes: CoexistenceNodes, index: number) {

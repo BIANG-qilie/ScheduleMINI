@@ -797,7 +797,7 @@ export function SettingsPage() {
         nodes,
       );
       if (!assessed.ok) {
-        setFormError(assessed.message ?? "截断点不在这段时间里");
+        setFormError(assessed.message ?? "分割点不在这段时间里");
         return;
       }
     }

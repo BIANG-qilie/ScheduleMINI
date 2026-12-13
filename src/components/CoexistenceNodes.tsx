@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Diamond } from "lucide-react";
 import { choiceIcon } from "@/components/choice-icons";
 import {
   addSuggestedCut,
   assessNodes,
   boundsOf,
+  dragCutTo,
   formatNodeMinutes,
   moveCut,
   removeCut,
@@ -17,6 +18,117 @@ import {
 import { cn } from "@/lib/utils";
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const LONG_PRESS_MS = 400;
+const HOLD_SLOP = 10;
+
+function minuteOnTrack(track: Element, clientX: number, startMs: number, endMs: number) {
+  const rect = track.getBoundingClientRect();
+  if (rect.width <= 0 || endMs <= startMs) return null;
+  const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  return startMs + ratio * (endMs - startMs);
+}
+
+function CutDiamond({
+  index,
+  left,
+  label,
+  pressed,
+  startMs,
+  endMs,
+  onSelect,
+  onDrag,
+}: {
+  index: number;
+  left: number;
+  label: string;
+  pressed: boolean;
+  startMs: number;
+  endMs: number;
+  onSelect: (index: number) => void;
+  onDrag?: (index: number, targetMs: number) => void;
+}) {
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef(false);
+  const timerRef = useRef<number | null>(null);
+  const origin = useRef({ x: 0, y: 0 });
+
+  const clearTimer = () => {
+    if (timerRef.current == null) return;
+    window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+  };
+
+  const dragTo = (currentTarget: HTMLElement, clientX: number) => {
+    if (!onDrag) return;
+    const track = currentTarget.closest(".coex-axis-track");
+    if (!track) return;
+    const target = minuteOnTrack(track, clientX, startMs, endMs);
+    if (target == null) return;
+    onDrag(index, target);
+  };
+
+  return (
+    <button
+      type="button"
+      className={cn("coex-axis-cut", dragging && "is-dragging")}
+      style={{ left: `${left}%` }}
+      aria-label={`分割点 ${label}`}
+      aria-pressed={pressed}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        origin.current = { x: event.clientX, y: event.clientY };
+        dragRef.current = false;
+        const target = event.currentTarget;
+        if (onDrag) target.setPointerCapture?.(event.pointerId);
+        clearTimer();
+        if (!onDrag) return;
+        const pointerId = event.pointerId;
+        timerRef.current = window.setTimeout(() => {
+          timerRef.current = null;
+          dragRef.current = true;
+          setDragging(true);
+          onSelect(index);
+          target.setPointerCapture?.(pointerId);
+        }, LONG_PRESS_MS);
+      }}
+      onPointerMove={(event) => {
+        if (!dragRef.current) {
+          const dx = event.clientX - origin.current.x;
+          const dy = event.clientY - origin.current.y;
+          if (dx * dx + dy * dy > HOLD_SLOP * HOLD_SLOP) clearTimer();
+          return;
+        }
+        dragTo(event.currentTarget, event.clientX);
+      }}
+      onPointerUp={(event) => {
+        clearTimer();
+        if (dragRef.current) dragTo(event.currentTarget, event.clientX);
+        setDragging(false);
+        if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+        if (dragRef.current) window.setTimeout(() => {
+          dragRef.current = false;
+        }, 30);
+      }}
+      onPointerCancel={() => {
+        clearTimer();
+        dragRef.current = false;
+        setDragging(false);
+      }}
+      onClick={(event) => {
+        if (dragRef.current) {
+          dragRef.current = false;
+          event.preventDefault();
+          return;
+        }
+        onSelect(index);
+      }}
+    >
+      <i />
+    </button>
+  );
+}
 
 type LaidSegment = NodeSegment & { left: number; width: number; color: string; light: boolean };
 
@@ -48,6 +160,7 @@ export function NodeAxis({
   selectedCut = null,
   selectedSegment = null,
   onSelectCut,
+  onDragCut,
   onSelectSegment,
   showText = false,
 }: {
@@ -58,6 +171,7 @@ export function NodeAxis({
   selectedCut?: number | null;
   selectedSegment?: number | null;
   onSelectCut?: (index: number) => void;
+  onDragCut?: (index: number, targetMs: number) => void;
   onSelectSegment?: (index: number) => void;
   showText?: boolean;
 }) {
@@ -68,6 +182,8 @@ export function NodeAxis({
     left: segment.left + segment.width,
     index,
   }));
+  const startMs = laid[0].startMs;
+  const endMs = laid[laid.length - 1].endMs;
   return (
     <div className="coex-axis" role="group" aria-label={axisSummary(startLabel, endLabel, laid)}>
       <div className="coex-axis-labels">
@@ -133,17 +249,17 @@ export function NodeAxis({
         <span className="coex-axis-dot is-start" aria-hidden />
         {cuts.map((cut) =>
           onSelectCut ? (
-            <button
+            <CutDiamond
               key={`cut-${cut.index}`}
-              type="button"
-              className="coex-axis-cut"
-              style={{ left: `${cut.left}%` }}
-              aria-label={`截断点 ${cut.label}`}
-              aria-pressed={selectedCut === cut.index}
-              onClick={() => onSelectCut(cut.index)}
-            >
-              <i />
-            </button>
+              index={cut.index}
+              left={cut.left}
+              label={cut.label}
+              pressed={selectedCut === cut.index}
+              startMs={startMs}
+              endMs={endMs}
+              onSelect={onSelectCut}
+              onDrag={onDragCut}
+            />
           ) : (
             <span
               key={`cut-${cut.index}`}
@@ -187,16 +303,32 @@ export function CoexistenceNodesEditor({
     (nodes && nodes.cuts.length > 0 && !assessed.ok ? assessed.message : null);
   const bounds = boundsOf(range);
 
-  const changeTime = (index: number, value: string) => {
-    if (!nodes || !value) return;
-    const result = moveCut(nodes, range, index, value);
+  const applyEdit = (result: ReturnType<typeof moveCut>, hhmm: string) => {
     if (!result.ok) {
       setNotice(result.message);
       return;
     }
+    if (result.nodes === nodes) {
+      setSelected(result.nodes.cuts.indexOf(hhmm));
+      return;
+    }
     setNotice(null);
-    setSelected(result.nodes.cuts.indexOf(value));
+    setSelected(result.nodes.cuts.indexOf(hhmm));
     onChange(result.nodes);
+  };
+
+  const changeTime = (index: number, value: string) => {
+    if (!nodes || !value) return;
+    applyEdit(moveCut(nodes, range, index, value), value);
+  };
+
+  const dragPoint = (index: number, targetMs: number) => {
+    if (!nodes) return;
+    const result = dragCutTo(nodes, range, index, targetMs);
+    if (!result.ok) return;
+    const hhmm = result.nodes.cuts[index] ?? result.nodes.cuts[result.nodes.cuts.length - 1];
+    if (!hhmm) return;
+    applyEdit(result, hhmm);
   };
 
   const dropCut = (index: number) => {
@@ -229,6 +361,7 @@ export function CoexistenceNodesEditor({
           segments={assessed.segments}
           selectedCut={selected}
           onSelectCut={setSelected}
+          onDragCut={dragPoint}
         />
       ) : bounds ? (
         <NodeAxis
@@ -259,7 +392,7 @@ export function CoexistenceNodesEditor({
             <input
               type="time"
               step={60}
-              aria-label="截断点时间"
+              aria-label="分割点时间"
               value={selectedCut}
               className="coex-node-time"
               onChange={(event) => changeTime(selected, event.target.value)}
@@ -301,7 +434,7 @@ export function CoexistenceNodesEditor({
                   <input
                     type="time"
                     step={60}
-                    aria-label={`截断点时间 ${cut.at}`}
+                    aria-label={`分割点时间 ${cut.at}`}
                     value={TIME_RE.test(cut.at) ? cut.at : ""}
                     className="coex-node-time"
                     onChange={(event) => changeTime(index, event.target.value)}
@@ -350,7 +483,7 @@ export function CoexistenceNodesEditor({
         <span className="coex-cut-plus" aria-hidden>
           +
         </span>
-        截断点
+        分割点
       </button>
     </div>
   );

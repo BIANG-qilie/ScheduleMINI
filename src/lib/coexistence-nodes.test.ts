@@ -11,6 +11,7 @@ import {
   addSuggestedCut,
   describeLive,
   assessNodes,
+  dragCutTo,
   moveCut,
   normalizeCoexistenceNodes,
   removeCut,
@@ -129,7 +130,7 @@ describe("重合截断点", () => {
     const again = addOpenCut(added.nodes, started, new Date(2026, 11, 13, 18, 21, 40));
     expect(again.ok).toBe(false);
     if (again.ok) return;
-    expect(again.message).toMatch(/已经截过/);
+    expect(again.message).toMatch(/分割点/);
   });
 });
 
@@ -179,6 +180,50 @@ describe("改起止后的截断点", () => {
     expect(placed.ok).toBe(false);
     if (placed.ok) return;
     expect(placed.message).toMatch(/没有空档/);
+  });
+});
+
+describe("拖动分割点", () => {
+  const night = { date: "2026-12-13", start: "21:47", end: "04:01" };
+  const current = nodes(["23:33", "01:20"], ["散步", "吃饭", "回家"]);
+
+  function atMs(hhmm: string) {
+    const viewed = assessNodes(night, current);
+    const hit = viewed.segments.find((segment) => segment.start === hhmm || segment.end === hhmm);
+    if (!hit) throw new Error(hhmm);
+    return hit.start === hhmm ? hit.startMs : hit.endMs;
+  }
+
+  it("松手落在最近的一分钟，分段内容还留在原来的段上", () => {
+    const viewed = assessNodes(night, current);
+    const target = viewed.segments[1].startMs + 30 * 60_000 + 20_000;
+    const moved = dragCutTo(current, night, 0, target);
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    expect(moved.nodes.cuts).toEqual(["00:03", "01:20"]);
+    expect(moved.nodes.texts).toEqual(["散步", "吃饭", "回家"]);
+    const again = assessNodes(night, moved.nodes);
+    expect(again.segments.map((segment) => segment.text)).toEqual(["散步", "吃饭", "回家"]);
+    expect(again.segments.map((segment) => `${segment.start}–${segment.end}`)).toEqual([
+      "21:47–00:03",
+      "00:03–01:20",
+      "01:20–04:01",
+    ]);
+  });
+
+  it("拖到开始、结束或相邻分割点上时停在允许的最近一分钟", () => {
+    const ontoStart = dragCutTo(current, night, 0, atMs("21:47") - 5 * 60_000);
+    const ontoNext = dragCutTo(current, night, 0, atMs("01:20"));
+    const ontoEnd = dragCutTo(current, night, 1, atMs("04:01") + 10 * 60_000);
+    const ontoPrev = dragCutTo(current, night, 1, atMs("23:33"));
+    expect(ontoStart.ok && ontoStart.nodes.cuts).toEqual(["21:48", "01:20"]);
+    expect(ontoNext.ok && ontoNext.nodes.cuts).toEqual(["01:19", "01:20"]);
+    expect(ontoEnd.ok && ontoEnd.nodes.cuts).toEqual(["23:33", "04:00"]);
+    expect(ontoPrev.ok && ontoPrev.nodes.cuts).toEqual(["23:33", "23:34"]);
+    for (const result of [ontoStart, ontoNext, ontoEnd, ontoPrev]) {
+      if (!result.ok) continue;
+      expect(result.nodes.texts).toEqual(["散步", "吃饭", "回家"]);
+    }
   });
 });
 

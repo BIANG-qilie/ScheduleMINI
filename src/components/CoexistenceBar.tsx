@@ -288,11 +288,11 @@ export function CoexistenceBar({ className, compact, timeline }: Props) {
         </p>
       ) : null}
       {showTimeline ? (
-        <button type="button" className="coex-cut-btn" aria-label={`截断 ${minute}`} onClick={cutNow}>
+        <button type="button" className="coex-cut-btn" aria-label={`分割 ${minute}`} onClick={cutNow}>
           <span className="coex-cut-plus" aria-hidden>
             +
           </span>
-          截断
+          分割
           <time dateTime={minute}>{minute}</time>
         </button>
       ) : null}
