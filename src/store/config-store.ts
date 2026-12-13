@@ -69,6 +69,11 @@ import {
 } from "@/lib/sync/relay";
 import { createId, isTauriRuntime } from "@/lib/utils";
 import {
+  coexistenceItemFromDraft,
+  validateCoexistenceItemDraft,
+  type CoexistenceItemDraft,
+} from "@/lib/coexistence-draft";
+import {
   ACTIVITY_SYNC_MISSING,
   anniversaryChangeDraft,
   batchDraft,
@@ -165,9 +170,13 @@ type ConfigState = {
   startCoexistence: () => Promise<void>;
   pauseCoexistence: () => Promise<void>;
   resumeCoexistence: () => Promise<void>;
-  /** 结束共处；createSharedItem 时写入壁钟 once 共同日程 */
+  /**
+   * 结束共处。
+   * createSharedItem 时写入仅一次日程；传入 item 时用编辑后的字段，否则用壁钟预填。
+   */
   stopCoexistence: (opts?: {
     createSharedItem?: boolean;
+    item?: CoexistenceItemDraft;
   }) => Promise<{ createdItemId?: string } | null>;
   exportConfig: () => Promise<void>;
   importConfig: () => Promise<boolean>;
@@ -1199,7 +1208,16 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       pauses,
     };
     const sharedId = opts?.createSharedItem ? createId() : undefined;
-    const fields = sharedId ? buildCoexistenceSharedItemFields(finished) : null;
+    let fields: ReturnType<typeof coexistenceItemFromDraft> | null = null;
+    if (sharedId) {
+      if (opts?.item) {
+        const message = validateCoexistenceItemDraft(opts.item);
+        if (message) throw new Error(message);
+        fields = coexistenceItemFromDraft(opts.item);
+      } else {
+        fields = buildCoexistenceSharedItemFields(finished);
+      }
+    }
     await setConfig({
       ...config,
       coexistence: {
@@ -1212,7 +1230,9 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         [
           coexistenceEndDraft(
             config.couple.memberId,
-            sharedId && fields ? { id: sharedId, title: fields.title } : null,
+            sharedId && fields
+              ? { id: sharedId, title: fields.title, owner: fields.owner }
+              : null,
           ),
         ],
         endedAt,

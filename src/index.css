@@ -1995,3 +1995,124 @@ button.ledger-card {
     animation: none;
   }
 }
+
+/* 结束共处：手机贴底，桌面居中。内容在内部滚，底栏留在外面。 */
+.coex-end-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.coex-end-sheet {
+  width: 100%;
+  min-height: 0;
+  max-height: min(94dvh, 1040px);
+  border-radius: 30px 30px 0 0;
+}
+.coex-end-foot {
+  background: var(--owner-card);
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+.coex-end-close {
+  display: none;
+}
+.coex-end-date {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 46px;
+  align-items: center;
+  border-radius: 14px;
+  border: 1px solid var(--owner-line);
+  background: #fff;
+  padding: 0 14px;
+  font-size: 15px;
+  color: transparent;
+  caret-color: transparent;
+}
+.coex-end-date::-webkit-datetime-edit,
+.coex-end-date::-webkit-datetime-edit-fields-wrapper,
+.coex-end-date::-webkit-datetime-edit-text,
+.coex-end-date::-webkit-datetime-edit-month-field,
+.coex-end-date::-webkit-datetime-edit-day-field,
+.coex-end-date::-webkit-datetime-edit-year-field {
+  color: transparent;
+}
+.coex-end-date::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.coex-end-date:focus-visible,
+.coex-end-time:focus-visible {
+  outline: 2px solid var(--owner-theme);
+  outline-offset: 2px;
+}
+.coex-end-time {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 46px;
+  align-items: center;
+  border-radius: 14px;
+  border: 1px solid var(--owner-line);
+  background: #fff;
+  padding: 0 14px;
+  font-size: 15px;
+  color: transparent;
+  caret-color: transparent;
+}
+.coex-end-time::-webkit-datetime-edit,
+.coex-end-time::-webkit-datetime-edit-fields-wrapper,
+.coex-end-time::-webkit-datetime-edit-text,
+.coex-end-time::-webkit-datetime-edit-hour-field,
+.coex-end-time::-webkit-datetime-edit-minute-field,
+.coex-end-time::-webkit-datetime-edit-ampm-field {
+  color: transparent;
+}
+.coex-end-time::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+@media (min-width: 761px) {
+  .coex-end-layer {
+    align-items: center;
+    padding: 16px;
+  }
+  .coex-end-sheet {
+    max-width: 32rem;
+    border-radius: 28px;
+  }
+  .coex-end-top {
+    min-height: 44px;
+  }
+  .coex-end-close {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    z-index: 2;
+    display: inline-flex;
+    height: 32px;
+    width: 32px;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--owner-theme) 9%, #fff);
+    color: var(--color-ink);
+    cursor: pointer;
+  }
+}

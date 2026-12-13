@@ -1,9 +1,15 @@
 import { useEffect, useState } from "react";
+import { CoexistenceEndSheet } from "@/components/CoexistenceEndSheet";
 import {
   coexistenceElapsedMs,
   coexistenceIsPaused,
   formatDurationCompact,
 } from "@/lib/config";
+import {
+  previewCoexistenceDraft,
+  validateCoexistenceItemDraft,
+  type CoexistenceItemDraft,
+} from "@/lib/coexistence-draft";
 import { useConfigStore } from "@/store/config-store";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +56,12 @@ export function CoexistenceBar({ className, compact }: Props) {
   const current = config.coexistence.current;
   const paused = coexistenceIsPaused(current);
   const [now, setNow] = useState(() => new Date());
-  const [ending, setEnding] = useState(false);
+  const [sheet, setSheet] = useState<{
+    draft: CoexistenceItemDraft;
+    netLabel: string;
+  } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!current) return;
@@ -59,12 +70,60 @@ export function CoexistenceBar({ className, compact }: Props) {
   }, [current?.id]);
 
   useEffect(() => {
-    if (!current) setEnding(false);
-  }, [current?.id]);
+    if (current) return;
+    setSheet(null);
+    setFormError(null);
+    setBusy(false);
+  }, [current]);
 
   const elapsed = current
     ? formatDurationCompact(coexistenceElapsedMs(current, now))
     : null;
+
+  const openEndSheet = () => {
+    if (!current || busy) return;
+    setFormError(null);
+    setSheet(previewCoexistenceDraft(current, new Date()));
+  };
+
+  const dismissEndSheet = () => {
+    if (busy) return;
+    setSheet(null);
+    setFormError(null);
+  };
+
+  const discardCoexistence = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await stopCoexistence({ createSharedItem: false });
+      setSheet(null);
+      setFormError(null);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "没能结束");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const commitCoexistence = async () => {
+    if (!sheet || busy) return;
+    const message = validateCoexistenceItemDraft(sheet.draft);
+    if (message) {
+      setFormError(message);
+      return;
+    }
+    setBusy(true);
+    try {
+      await stopCoexistence({ createSharedItem: true, item: sheet.draft });
+      setSheet(null);
+      setFormError(null);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "没能填入");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (!current) {
     return (
@@ -133,82 +192,51 @@ export function CoexistenceBar({ className, compact }: Props) {
         />
         共处中{paused ? " · 暂停" : ""} · {elapsed}
       </span>
-      {ending ? (
-        <span className="inline-flex flex-wrap items-center gap-1.5" role="group" aria-label="结束共处">
-          <button
-            type="button"
-            className={cn(
-              "coex-chip",
-              compact ? "coex-chip-compact" : "coex-chip-light",
-            )}
-            onClick={() => {
-              setEnding(false);
-              void stopCoexistence({ createSharedItem: true });
-            }}
-          >
-            记入并结束
-          </button>
-          <button
-            type="button"
-            className={cn(
-              "coex-chip",
-              compact ? "coex-chip-compact" : "coex-chip-light",
-            )}
-            onClick={() => {
-              setEnding(false);
-              void stopCoexistence({ createSharedItem: false });
-            }}
-          >
-            只结束
-          </button>
-          <button
-            type="button"
-            className={cn(
-              "coex-chip",
-              compact ? "coex-chip-compact" : "coex-chip-light",
-            )}
-            onClick={() => setEnding(false)}
-          >
-            继续
-          </button>
-        </span>
-      ) : (
-        <>
-          {paused ? (
-            <button
-              type="button"
-              className={cn(
-                "coex-chip",
-                compact ? "coex-chip-compact" : "coex-chip-light",
-              )}
-              onClick={() => void resumeCoexistence()}
-            >
-              继续
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={cn(
-                "coex-chip",
-                compact ? "coex-chip-compact" : "coex-chip-light",
-              )}
-              onClick={() => void pauseCoexistence()}
-            >
-              暂停
-            </button>
+      {paused ? (
+        <button
+          type="button"
+          className={cn(
+            "coex-chip",
+            compact ? "coex-chip-compact" : "coex-chip-light",
           )}
-          <button
-            type="button"
-            className={cn(
-              "coex-chip",
-              compact ? "coex-chip-compact" : "coex-chip-light",
-            )}
-            onClick={() => setEnding(true)}
-          >
-            结束
-          </button>
-        </>
+          onClick={() => void resumeCoexistence()}
+        >
+          继续
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={cn(
+            "coex-chip",
+            compact ? "coex-chip-compact" : "coex-chip-light",
+          )}
+          onClick={() => void pauseCoexistence()}
+        >
+          暂停
+        </button>
       )}
+      <button
+        type="button"
+        className={cn(
+          "coex-chip",
+          compact ? "coex-chip-compact" : "coex-chip-light",
+        )}
+        onClick={openEndSheet}
+      >
+        结束
+      </button>
+      {sheet ? (
+        <CoexistenceEndSheet
+          draft={sheet.draft}
+          netLabel={sheet.netLabel}
+          error={formError}
+          busy={busy}
+          onChange={(draft) => setSheet((prev) => (prev ? { ...prev, draft } : prev))}
+          onDismiss={dismissEndSheet}
+          onDiscard={() => void discardCoexistence()}
+          onCommit={() => void commitCoexistence()}
+        />
+      ) : null}
     </div>
   );
 }

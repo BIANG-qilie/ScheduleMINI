@@ -345,7 +345,7 @@ export function coexistenceStartDraft(memberId: string): ActivityDraft {
 /** 结束并写下共同日程时合成一条，不另记「新增日程」。 */
 export function coexistenceEndDraft(
   memberId: string,
-  shared?: { id: string; title: string } | null,
+  shared?: { id: string; title: string; owner?: ItemOwner } | null,
 ): ActivityDraft {
   if (!shared) return { memberId, type: "coexistence.end" };
   return {
@@ -353,7 +353,7 @@ export function coexistenceEndDraft(
     type: "coexistence.end",
     refs: [shared.id],
     title: clip(shared.title),
-    owner: "shared",
+    owner: shared.owner ?? "shared",
   };
 }
 
