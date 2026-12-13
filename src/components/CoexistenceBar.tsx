@@ -1,16 +1,31 @@
 import { useEffect, useState } from "react";
+import { CoexistenceEndSheet } from "@/components/CoexistenceEndSheet";
+import { NodeAxis } from "@/components/CoexistenceNodes";
 import {
   coexistenceElapsedMs,
   coexistenceIsPaused,
   formatDurationCompact,
 } from "@/lib/config";
+import {
+  previewCoexistenceDraft,
+  validateCoexistenceItemDraft,
+  type CoexistenceItemDraft,
+} from "@/lib/coexistence-draft";
+import { addOpenCut, describeLive } from "@/lib/coexistence-nodes";
+import type { CoexistenceNodes } from "@/lib/coexistence-nodes";
 import { useConfigStore } from "@/store/config-store";
 import { cn } from "@/lib/utils";
 
 type Props = {
   className?: string;
   compact?: boolean;
+  /** 此刻卡片上的时间轴。顶栏和小组件保持原来的胶囊。 */
+  timeline?: boolean;
 };
+
+function clockFace(date: Date) {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
 
 function TwinHearts({ className }: { className?: string }) {
   return (
@@ -39,18 +54,25 @@ function TwinHearts({ className }: { className?: string }) {
   );
 }
 
-export function CoexistenceBar({ className, compact }: Props) {
+export function CoexistenceBar({ className, compact, timeline }: Props) {
   const {
     config,
     startCoexistence,
     pauseCoexistence,
     resumeCoexistence,
     stopCoexistence,
+    setCoexistenceNodes,
   } = useConfigStore();
   const current = config.coexistence.current;
   const paused = coexistenceIsPaused(current);
   const [now, setNow] = useState(() => new Date());
-  const [ending, setEnding] = useState(false);
+  const [sheet, setSheet] = useState<{
+    draft: CoexistenceItemDraft;
+    netLabel: string;
+  } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [cutError, setCutError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!current) return;
@@ -59,12 +81,87 @@ export function CoexistenceBar({ className, compact }: Props) {
   }, [current?.id]);
 
   useEffect(() => {
-    if (!current) setEnding(false);
-  }, [current?.id]);
+    if (current) return;
+    setSheet(null);
+    setFormError(null);
+    setBusy(false);
+  }, [current]);
 
   const elapsed = current
     ? formatDurationCompact(coexistenceElapsedMs(current, now))
     : null;
+  const minute = clockFace(now);
+
+  useEffect(() => {
+    setCutError(null);
+  }, [minute, current?.id]);
+
+  const keepNodes = (nodes: CoexistenceNodes | undefined) => {
+    setSheet((prev) =>
+      prev ? { ...prev, draft: { ...prev.draft, nodes } } : prev,
+    );
+    void setCoexistenceNodes(nodes);
+  };
+
+  const cutNow = () => {
+    if (!current) return;
+    const result = addOpenCut(
+      current.coexistenceNodes,
+      new Date(current.startedAt),
+      new Date(),
+    );
+    if (!result.ok) {
+      setCutError(result.message);
+      return;
+    }
+    setCutError(null);
+    void setCoexistenceNodes(result.nodes);
+  };
+
+  const openEndSheet = () => {
+    if (!current || busy) return;
+    setFormError(null);
+    setSheet(previewCoexistenceDraft(current, new Date()));
+  };
+
+  const dismissEndSheet = () => {
+    if (busy) return;
+    setSheet(null);
+    setFormError(null);
+  };
+
+  const discardCoexistence = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await stopCoexistence({ createSharedItem: false });
+      setSheet(null);
+      setFormError(null);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "没能结束");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const commitCoexistence = async () => {
+    if (!sheet || busy) return;
+    const message = validateCoexistenceItemDraft(sheet.draft);
+    if (message) {
+      setFormError(message);
+      return;
+    }
+    setBusy(true);
+    try {
+      await stopCoexistence({ createSharedItem: true, item: sheet.draft });
+      setSheet(null);
+      setFormError(null);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "没能填入");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (!current) {
     return (
@@ -100,80 +197,47 @@ export function CoexistenceBar({ className, compact }: Props) {
     );
   }
 
+  const showTimeline = Boolean(timeline && !compact);
+  const live = current
+    ? describeLive(new Date(current.startedAt), now, current.coexistenceNodes)
+    : null;
+
   return (
     <div
       className={cn(
         "coex-running flex flex-wrap items-center gap-2 rounded-full border px-2.5 py-1.5",
+        showTimeline && "coex-timeline",
         compact
           ? "border-[rgba(255,180,200,0.28)] bg-[linear-gradient(135deg,rgba(244,164,184,0.16),rgba(214,98,132,0.12))]"
           : "border-[#f0c0cc] bg-[linear-gradient(135deg,#fff7f9_0%,#fde8ee_100%)] shadow-[0_2px_10px_-4px_rgba(196,84,120,0.28)]",
         className,
       )}
     >
-      <span
-        className={cn(
-          "inline-flex items-center gap-1.5 text-xs font-medium",
-          compact ? "text-[#ffe4ec]" : "text-[#5a2438]",
-        )}
-      >
+      <div className={cn(showTimeline ? "coex-run-head" : "inline-flex items-center gap-2")}>
         <span
-          aria-hidden
           className={cn(
-            "h-1.5 w-1.5 shrink-0 rounded-full",
-            paused
-              ? compact
-                ? "bg-[#ffd0a8]"
-                : "bg-[#d97706]"
-              : cn(
-                  "bg-[#e891a6]",
-                  !paused && "coex-pulse",
-                  compact && "bg-[#ffb0c4]",
-                ),
+            "inline-flex items-center gap-1.5 text-xs font-medium",
+            compact ? "text-[#ffe4ec]" : "text-[#5a2438]",
           )}
-        />
-        共处中{paused ? " · 暂停" : ""} · {elapsed}
-      </span>
-      {ending ? (
-        <span className="inline-flex flex-wrap items-center gap-1.5" role="group" aria-label="结束共处">
-          <button
-            type="button"
+        >
+          <span
+            aria-hidden
             className={cn(
-              "coex-chip",
-              compact ? "coex-chip-compact" : "coex-chip-light",
+              "h-1.5 w-1.5 shrink-0 rounded-full",
+              paused
+                ? compact
+                  ? "bg-[#ffd0a8]"
+                  : "bg-[#d97706]"
+                : cn(
+                    "bg-[#e891a6]",
+                    !paused && "coex-pulse",
+                    compact && "bg-[#ffb0c4]",
+                  ),
             )}
-            onClick={() => {
-              setEnding(false);
-              void stopCoexistence({ createSharedItem: true });
-            }}
-          >
-            记入并结束
-          </button>
-          <button
-            type="button"
-            className={cn(
-              "coex-chip",
-              compact ? "coex-chip-compact" : "coex-chip-light",
-            )}
-            onClick={() => {
-              setEnding(false);
-              void stopCoexistence({ createSharedItem: false });
-            }}
-          >
-            只结束
-          </button>
-          <button
-            type="button"
-            className={cn(
-              "coex-chip",
-              compact ? "coex-chip-compact" : "coex-chip-light",
-            )}
-            onClick={() => setEnding(false)}
-          >
-            继续
-          </button>
+          />
+          共处中{paused ? " · 暂停" : ""} · {elapsed}
         </span>
-      ) : (
-        <>
+        <span className="inline-flex items-center gap-1.5">
           {paused ? (
             <button
               type="button"
@@ -203,12 +267,53 @@ export function CoexistenceBar({ className, compact }: Props) {
               "coex-chip",
               compact ? "coex-chip-compact" : "coex-chip-light",
             )}
-            onClick={() => setEnding(true)}
+            onClick={openEndSheet}
           >
             结束
           </button>
-        </>
-      )}
+        </span>
+      </div>
+      {showTimeline && live?.ok ? (
+        <NodeAxis
+          startLabel={live.startLabel}
+          endLabel="现在"
+          endIsNow
+          segments={live.segments}
+          showText
+        />
+      ) : null}
+      {showTimeline && live && !live.ok ? (
+        <p role="alert" className="coex-node-alert">
+          {live.message}
+        </p>
+      ) : null}
+      {showTimeline ? (
+        <button type="button" className="coex-cut-btn" aria-label={`截断 ${minute}`} onClick={cutNow}>
+          <span className="coex-cut-plus" aria-hidden>
+            +
+          </span>
+          截断
+          <time dateTime={minute}>{minute}</time>
+        </button>
+      ) : null}
+      {showTimeline && cutError ? (
+        <p role="alert" className="coex-node-alert">
+          {cutError}
+        </p>
+      ) : null}
+      {sheet ? (
+        <CoexistenceEndSheet
+          draft={sheet.draft}
+          netLabel={sheet.netLabel}
+          error={formError}
+          busy={busy}
+          onChange={(draft) => setSheet((prev) => (prev ? { ...prev, draft } : prev))}
+          onNodes={keepNodes}
+          onDismiss={dismissEndSheet}
+          onDiscard={() => void discardCoexistence()}
+          onCommit={() => void commitCoexistence()}
+        />
+      ) : null}
     </div>
   );
 }

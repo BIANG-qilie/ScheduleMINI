@@ -59,6 +59,8 @@ import {
   type ScheduleTag,
   type WorkKind,
 } from "@/lib/config";
+import { CoexistenceNodesReview } from "@/components/CoexistenceNodes";
+import type { CoexistenceNodes } from "@/lib/coexistence-nodes";
 import { ownerThemeStyle } from "@/lib/owner-theme";
 import { cn } from "@/lib/utils";
 
@@ -91,6 +93,7 @@ export type Draft = {
   backfillCustom: string;
   backfillSeeded: boolean;
   durationMinutes?: number;
+  coexistenceNodes?: CoexistenceNodes;
 };
 
 type Props = {
@@ -221,6 +224,22 @@ export function ScheduleEditor({
       data-owner={themeOwner}
     >
       <div className="flex flex-col gap-6 lg:pr-8">
+        {draft.coexistenceNodes ? (
+          <CoexistenceNodesReview
+            range={{
+              date: draft.date,
+              start: draft.start,
+              end: draft.end,
+              ...(draft.endDate && draft.endDate !== draft.date
+                ? { endDate: draft.endDate }
+                : {}),
+            }}
+            nodes={draft.coexistenceNodes}
+            onChange={(nodes) =>
+              setDraft((prev) => ({ ...prev, coexistenceNodes: nodes }))
+            }
+          />
+        ) : null}
         {!soloMode ? (
           <OwnerChoices
             value={draft.owner}

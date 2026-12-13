@@ -72,6 +72,7 @@ import {
   type ScheduleTag,
 } from "@/lib/config";
 import { memoryDateForSchedule } from "@/lib/day-memory";
+import { assessNodes, normalizeCoexistenceNodes } from "@/lib/coexistence-nodes";
 import { ensureHolidayData, getTodayLabel, onHolidayData } from "@/lib/holidays";
 import { startReminderLoop } from "@/lib/reminders";
 import {
@@ -208,6 +209,7 @@ function itemToDraft(item: ScheduleItem): Draft {
       rebuilt && preset == null ? String(rebuilt.durationMinutes) : "",
     backfillSeeded: backfill,
     durationMinutes: item.durationMinutes,
+    ...(item.coexistenceNodes ? { coexistenceNodes: item.coexistenceNodes } : {}),
   };
 }
 
@@ -784,6 +786,21 @@ export function SettingsPage() {
       setFormError("失效日不能早于生效日");
       return;
     }
+    const nodes = normalizeCoexistenceNodes(draft.coexistenceNodes);
+    if (nodes && recurrence !== "once") {
+      setFormError("节点只记在仅一次");
+      return;
+    }
+    if (nodes) {
+      const assessed = assessNodes(
+        { date, start, end, ...(endDate ? { endDate } : {}) },
+        nodes,
+      );
+      if (!assessed.ok) {
+        setFormError(assessed.message ?? "截断点不在这段时间里");
+        return;
+      }
+    }
     setBusy(true);
     try {
       const existing = draft.id
@@ -840,6 +857,7 @@ export function SettingsPage() {
             : undefined,
         isCourseSwap: courseSwap || undefined,
         durationMinutes,
+        ...(nodes ? { coexistenceNodes: nodes } : {}),
       });
       setEditorOpen(false);
       setOccurrenceDate(null);

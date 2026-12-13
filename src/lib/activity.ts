@@ -120,7 +120,20 @@ function trackedEqual(before: ScheduleItem, after: ScheduleItem) {
     sameText(before.workSecondary, after.workSecondary) &&
     Boolean(before.isCourseSwap) === Boolean(after.isCourseSwap) &&
     (before.durationMinutes ?? 0) === (after.durationMinutes ?? 0) &&
-    ownerOf(before) === ownerOf(after)
+    ownerOf(before) === ownerOf(after) &&
+    sameNodes(before.coexistenceNodes, after.coexistenceNodes)
+  );
+}
+
+function sameNodes(
+  before?: { cuts: string[]; texts: string[] },
+  after?: { cuts: string[]; texts: string[] },
+) {
+  const left = before ?? { cuts: [], texts: [] };
+  const right = after ?? { cuts: [], texts: [] };
+  return (
+    left.cuts.join("\n") === right.cuts.join("\n") &&
+    left.texts.join("\n") === right.texts.join("\n")
   );
 }
 
@@ -345,7 +358,7 @@ export function coexistenceStartDraft(memberId: string): ActivityDraft {
 /** 结束并写下共同日程时合成一条，不另记「新增日程」。 */
 export function coexistenceEndDraft(
   memberId: string,
-  shared?: { id: string; title: string } | null,
+  shared?: { id: string; title: string; owner?: ItemOwner } | null,
 ): ActivityDraft {
   if (!shared) return { memberId, type: "coexistence.end" };
   return {
@@ -353,7 +366,7 @@ export function coexistenceEndDraft(
     type: "coexistence.end",
     refs: [shared.id],
     title: clip(shared.title),
-    owner: "shared",
+    owner: shared.owner ?? "shared",
   };
 }
 

@@ -80,6 +80,40 @@ function Editor({
   );
 }
 
+describe("共处节点回看", () => {
+  it("点开一段能看到起止、内容和时长", async () => {
+    const user = userEvent.setup();
+    render(
+      <Editor
+        couple={defaultCouple()}
+        initial={{
+          recurrence: "once",
+          date: "2026-12-13",
+          endDate: "2026-12-13",
+          start: "16:40",
+          end: "18:21",
+          title: "共处",
+          coexistenceNodes: {
+            cuts: ["17:10", "18:00"],
+            texts: ["散步", "吃饭", "回家"],
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText("节点")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "17:10–18:00 吃饭 50 分钟" }));
+    const pop = document.querySelector(".coex-node-pop");
+    expect(pop?.textContent).toContain("17:10–18:00");
+    expect(pop?.textContent).toContain("吃饭");
+    expect(pop?.textContent).toContain("50 分钟");
+  });
+
+  it("没有节点时不出现这一栏", () => {
+    render(<Editor couple={defaultCouple()} />);
+    expect(screen.queryByText("节点")).toBeNull();
+  });
+});
+
 describe("ScheduleEditor choices", () => {
   it("follows the owner color and keeps 自己 / 对方 / 共同", async () => {
     const user = userEvent.setup();

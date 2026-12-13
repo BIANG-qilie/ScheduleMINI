@@ -6,6 +6,10 @@ import type {
   ItemOwner,
   ScheduleItem,
 } from "@/lib/config";
+import {
+  normalizeCoexistenceNodes,
+  type CoexistenceNodes,
+} from "@/lib/coexistence-nodes";
 import { mergeActivity, packActivity, readSliceActivity } from "@/lib/activity";
 import { normalizeAddress } from "@/lib/config";
 import {
@@ -47,6 +51,7 @@ export type SyncedCoexistence = {
     id: string;
     startedAt: string;
     pauses: { pausedAt: string; resumedAt?: string }[];
+    coexistenceNodes?: CoexistenceNodes;
   } | null;
   updatedAt: string;
 };
@@ -204,6 +209,7 @@ export function mergeCoexistenceLww(
 ): SyncedCoexistence | null {
   if (!remote?.updatedAt) return local;
   const current = remote.current;
+  const nodes = current ? normalizeCoexistenceNodes(current.coexistenceNodes) : undefined;
   const next: SyncedCoexistence =
     current?.id && current.startedAt
       ? {
@@ -217,6 +223,7 @@ export function mergeCoexistenceLww(
                 pausedAt: pause.pausedAt,
                 ...(pause.resumedAt ? { resumedAt: pause.resumedAt } : {}),
               })),
+            ...(nodes ? { coexistenceNodes: nodes } : {}),
           },
         }
       : { current: null, updatedAt: remote.updatedAt };
