@@ -16,6 +16,10 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 -keep class com.desktop.schedule.DayReplayBridge { *; }
+-keep class com.desktop.schedule.NearBridge { *; }
+-keepclassmembers class com.desktop.schedule.NearBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
 -keepclassmembers class com.desktop.schedule.DayReplayBridge {
     @android.webkit.JavascriptInterface <methods>;
 }

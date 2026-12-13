@@ -13,6 +13,7 @@ class MainActivity : TauriActivity() {
   private var openNow = false
   private var openMark: String? = null
   private val bootWatch = BootWatch(this)
+  private val nearBridge = NearBridge(this)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -20,8 +21,14 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
+    nearBridge.onHostDestroy()
     bootWatch.stop()
     super.onDestroy()
+  }
+
+  override fun onPause() {
+    nearBridge.onHostPause()
+    super.onPause()
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -33,6 +40,16 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     dispatchOpenNow()
+    nearBridge.onHostResume()
+  }
+
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<out String>,
+    grantResults: IntArray,
+  ) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode == NEAR_PERMISSION_REQUEST) nearBridge.onPermissionResult()
   }
 
   override fun onWebViewCreate(webView: WebView) {
@@ -41,6 +58,7 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(WidgetBridge(this), "SmWidget")
     webView.addJavascriptInterface(BootBridge(bootWatch), "SmBoot")
     webView.addJavascriptInterface(DayReplayBridge(this), "SmDayReplay")
+    webView.addJavascriptInterface(nearBridge, "SmNear")
     bootWatch.attach(webView)
     dispatchOpenNow()
   }
