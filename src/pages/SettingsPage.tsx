@@ -4,30 +4,21 @@ import {
   CalendarRange,
   Check,
   ChevronLeft,
-  Download,
-  Eye,
-  EyeOff,
   LayoutGrid,
   Pencil,
   Plus,
   Settings,
   Sun,
   Trash2,
-  Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { BootScreen } from "@/components/BootScreen";
-import { AboutSection } from "@/components/UpdatePrompt";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { SettingsDialog, type SettingsGroupId } from "@/components/settings/SettingsDialog";
 import { WeekGrid } from "@/components/WeekGrid";
 import { PhoneGlance } from "@/components/PhoneGlance";
 import { CoexistenceBar } from "@/components/CoexistenceBar";
 import { CreateActionSheet } from "@/components/CreateActionSheet";
-import { CallAllowlistEditor } from "@/components/CallAllowlistEditor";
 import { AppBlocklistPage } from "@/components/AppBlocklistPage";
 import { DayReplayEntry } from "@/components/DayReplayEntry";
 import { DayMemoryController } from "@/components/DayMemoryPanel";
@@ -54,9 +45,7 @@ const ScheduleEditor = lazy(() =>
   import("@/components/ScheduleEditor").then((m) => ({ default: m.ScheduleEditor })),
 );
 import {
-  ADDRESS_MAX,
   APP_DISPLAY_NAME,
-  calledByPartner,
   DEFAULT_CALL_CHANNEL,
   DEFAULT_WORK_KIND,
   SCHEDULE_TAG_OPTIONS,
@@ -66,7 +55,6 @@ import {
   formatScheduleScope,
   formatTagLabel,
   isPaired,
-  pairBanner,
   itemCallChannel,
   itemDisplayTitle,
   itemGamePlatform,
@@ -80,7 +68,6 @@ import {
   partnerFacingName,
   workKindRequiredField,
   type ItemOwner,
-  type ReminderMinutes,
   type ScheduleItem,
   type ScheduleTag,
 } from "@/lib/config";
@@ -88,7 +75,6 @@ import { memoryDateForSchedule } from "@/lib/day-memory";
 import { ensureHolidayData, getTodayLabel, onHolidayData } from "@/lib/holidays";
 import { startReminderLoop } from "@/lib/reminders";
 import {
-  TAG_BAR,
   formatItemSubline,
   itemHoverText,
   ownerChipStyle,
@@ -100,7 +86,6 @@ import {
   queryListItems,
   type ListFilters,
 } from "@/lib/list-query";
-import { resolveRelayBaseUrl } from "@/lib/sync/relay";
 import { syncAutostart, syncWidgetPresentedFlag } from "@/lib/widget-chrome";
 import {
   setWidgetVisible,
@@ -299,10 +284,16 @@ export function SettingsPage() {
   const [tagLabelOverrides, setTagLabelOverrides] = useState<TagLabelOverrides>(
     {},
   );
-  const [prefsTab, setPrefsTab] = useState<"couple" | "display" | "data">(
-    "couple",
-  );
+  const [settingsNav, setSettingsNav] = useState<{
+    focus: SettingsGroupId | null;
+    token: number;
+  }>({ focus: "us", token: 0 });
   const narrow = useNarrow();
+  const openSettings = (focus: SettingsGroupId | null) => {
+    setSettingsNav((current) => ({ focus, token: current.token + 1 }));
+    setTagLabelOverrides(readTagLabelOverrides());
+    setPrefsOpen(true);
+  };
   const [phoneTab, setPhoneTab] = useState<"now" | "week" | "ledger" | "tools">("now");
   const [desktopPane, setDesktopPane] = useState<"week" | "ledger">("week");
   const [activitySeen, setActivitySeen] = useState(0);
@@ -1031,10 +1022,7 @@ export function SettingsPage() {
               type="button"
               role="status"
               className="max-w-72 whitespace-normal break-words text-left text-xs leading-snug text-red-700 underline-offset-2 hover:underline"
-              onClick={() => {
-                setPrefsTab("couple");
-                setPrefsOpen(true);
-              }}
+              onClick={() => openSettings("sync")}
             >
               {syncStatus}
             </button>
@@ -1056,7 +1044,7 @@ export function SettingsPage() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setPrefsOpen(true)}
+            onClick={() => openSettings(narrow ? null : "us")}
           >
             <Settings className="h-4 w-4" />
             设置
@@ -1203,10 +1191,7 @@ export function SettingsPage() {
               onSetCountdown={(id, on) => void setItemCountdown(id, on)}
               dayOverrides={config.dayOverrides}
               onOpenDay={(dateKey) => setMemoryDate(dateKey)}
-              onOpenSettings={() => {
-                setPrefsTab("couple");
-                setPrefsOpen(true);
-              }}
+              onOpenSettings={() => openSettings(narrow ? null : "us")}
             />
           ) : ledgerVisible ? (
             <ActivityLedger
@@ -1588,561 +1573,106 @@ export function SettingsPage() {
         </nav>
       ) : null}
 
-      <Dialog
+      <SettingsDialog
         open={prefsOpen}
         onOpenChange={(open) => {
           setPrefsOpen(open);
-          if (open) {
-            setPrefsTab("couple");
-            setTagLabelOverrides(readTagLabelOverrides());
-          }
+          if (open) setTagLabelOverrides(readTagLabelOverrides());
         }}
-        title="设置"
-        eyebrow="偏好"
-        className={cn("sm:max-w-3xl", narrow && "phone-sheet")}
-      >
-        <Tabs
-          value={prefsTab}
-          onValueChange={(v) =>
-            setPrefsTab(v as "couple" | "display" | "data")
-          }
-          items={[
-            { value: "couple", label: "我们" },
-            { value: "display", label: "显示" },
-            { value: "data", label: "数据" },
-          ]}
-        >
-          <TabsContent value={prefsTab} when="couple">
-            <div className="flex items-center justify-between gap-4">
-              <Label htmlFor="solo-mode">单人模式</Label>
-              <Switch
-                id="solo-mode"
-                checked={config.soloMode}
-                onCheckedChange={(v) => void setSoloMode(v)}
-              />
-            </div>
-
-            {config.couple.inviteCode ? (
-              <div className="flex justify-end">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={busy || syncHint}
-                  aria-busy={syncHint || undefined}
-                  onClick={() => void syncNow()}
-                >
-                  {syncHint ? "同步中…" : "立即同步"}
-                </Button>
-              </div>
-            ) : null}
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2 rounded-2xl border border-[var(--color-line)] bg-[color-mix(in_oklab,var(--color-bg)_30%,var(--color-surface))] p-3.5">
-                <Label htmlFor="self-name">我的名字</Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="self-name"
-                    value={config.couple.selfName}
-                    onChange={(e) =>
-                      void setCoupleIdentity({
-                        selfName: e.target.value || "我",
-                      })
-                    }
-                  />
-                  <input
-                    type="color"
-                    aria-label="我的颜色"
-                    value={config.couple.selfColor}
-                    className="h-9 w-12 cursor-pointer rounded border border-[var(--color-line)] bg-transparent"
-                    onChange={(e) =>
-                      void setCoupleIdentity({ selfColor: e.target.value })
-                    }
-                  />
-                </div>
-                {calledByPartner(config.couple) ? (
-                  <p className="truncate text-xs text-[var(--color-ink-muted)]">
-                    称你 {calledByPartner(config.couple)}
-                  </p>
-                ) : null}
-              </div>
-              <div className="space-y-2 rounded-2xl border border-[var(--color-line)] bg-[color-mix(in_oklab,var(--color-bg)_30%,var(--color-surface))] p-3.5">
-                <Label htmlFor="partner-name">称呼</Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="partner-name"
-                    maxLength={ADDRESS_MAX}
-                    value={config.couple.addressForThem}
-                    placeholder={config.couple.partnerName}
-                    onChange={(e) =>
-                      void setCoupleIdentity({
-                        addressForThem: e.target.value,
-                      })
-                    }
-                  />
-                  <input
-                    type="color"
-                    aria-label="对方颜色"
-                    value={config.couple.partnerColor}
-                    className="h-9 w-12 cursor-pointer rounded border border-[var(--color-line)] bg-transparent"
-                    onChange={(e) =>
-                      void setCoupleIdentity({ partnerColor: e.target.value })
-                    }
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="sync-relay-url">同步中继</Label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <textarea
-                  id="sync-relay-url"
-                  rows={narrow ? 3 : 2}
-                  className="min-h-10 w-full min-w-0 resize-y break-all rounded-xl border border-[var(--color-line)] bg-[color-mix(in_oklab,var(--color-bg)_28%,var(--color-surface))] px-3 py-2 font-mono text-xs leading-relaxed placeholder:text-[color-mix(in_oklab,var(--color-ink-muted)_75%,white)] focus-visible:border-[var(--color-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_oklab,var(--color-accent)_35%,transparent)]"
-                  placeholder={resolveRelayBaseUrl(null)}
-                  value={config.syncRelayUrl}
-                  onChange={(e) => {
-                    void setSyncRelayUrl(e.target.value);
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => void setSyncRelayUrl("")}
-                >
-                  恢复默认
-                </Button>
-              </div>
-              <p className="break-all text-xs leading-relaxed text-[var(--color-ink-muted)]">
-                {resolveRelayBaseUrl(config.syncRelayUrl)}
-              </p>
-            </div>
-
-            <div className="space-y-3 rounded-2xl border border-[var(--color-line)] p-4">
-              <h3 className="text-sm font-semibold">邀请对方</h3>
-              {pairBanner(config.couple) ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-                  <p>
-                    {pairBanner(config.couple)}
-                    {config.couple.inviteCode
-                      ? ` · ${config.couple.inviteCode}`
-                      : ""}
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      if (window.confirm("解除后将移除对方日程，多端同步保留。确定？")) {
-                        void unpair();
-                      }
-                    }}
-                  >
-                    解除配对
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {config.couple.inviteCode ? (
-                    <p className="text-sm">
-                      邀请码{" "}
-                      <span className="font-mono tracking-widest">
-                        {config.couple.inviteCode}
-                      </span>
-                    </p>
-                  ) : null}
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                    <Button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        void (async () => {
-                          setBusy(true);
-                          try {
-                            await createInvite();
-                          } catch (err) {
-                            setStatus(
-                              err instanceof Error ? err.message : String(err),
-                            );
-                          } finally {
-                            setBusy(false);
-                          }
-                        })();
-                      }}
-                    >
-                      {config.couple.inviteCode ? "重新生成邀请码" : "生成邀请码"}
-                    </Button>
-                    <div className="flex min-w-0 flex-1 gap-2">
-                      <Input
-                        placeholder="输入对方的邀请码"
-                        value={joinCode}
-                        onChange={(e) => setJoinCode(e.target.value)}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={busy || !joinCode.trim()}
-                        aria-busy={hold === "join" || undefined}
-                        onClick={() => {
-                          void runHeld("join", async () => {
-                            try {
-                              await joinWithCode(joinCode);
-                              setJoinCode("");
-                              setStatus("已加入对方房间");
-                            } catch (err) {
-                              setStatus(
-                                err instanceof Error
-                                  ? err.message
-                                  : String(err),
-                              );
-                            }
-                          });
-                        }}
-                      >
-                        {hold === "join" ? "加入中…" : "加入"}
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-3 rounded-2xl border border-[var(--color-line)] p-4">
-              <h3 className="text-sm font-semibold">多端同步</h3>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => {
-                    void (async () => {
-                      setBusy(true);
-                      try {
-                        const code = await ensureDeviceSyncCode();
-                        setDeviceSyncCode(code);
-                        try {
-                          await navigator.clipboard.writeText(code);
-                          setStatus("设备同步码已复制");
-                        } catch {
-                          setStatus("已生成设备同步码");
-                        }
-                      } catch (err) {
-                        setStatus(
-                          err instanceof Error ? err.message : String(err),
-                        );
-                      } finally {
-                        setBusy(false);
-                      }
-                    })();
-                  }}
-                >
-                  复制设备同步码
-                </Button>
-                {config.couple.inviteCode ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          "将停止多端与对方同步，本机日程保留。确定？",
-                        )
-                      ) {
-                        void stopRoomSync().then(() => {
-                          setDeviceSyncCode(null);
-                        });
-                      }
-                    }}
-                  >
-                    停止同步
-                  </Button>
-                ) : null}
-              </div>
-              {deviceSyncCode ? (
-                <p className="break-all font-mono text-xs text-[var(--color-ink-muted)]">
-                  {deviceSyncCode}
-                </p>
-              ) : null}
-              <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
-                <Input
-                  className="font-mono text-xs"
-                  placeholder="粘贴设备同步码"
-                  value={deviceJoinCode}
-                  onChange={(e) => setDeviceJoinCode(e.target.value)}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  disabled={busy || !deviceJoinCode.trim()}
-                  aria-busy={hold === "device" || undefined}
-                  onClick={() => {
-                    void runHeld("device", async () => {
-                      try {
-                        await joinWithDeviceCode(deviceJoinCode);
-                        setDeviceJoinCode("");
-                        setStatus("已接入多端同步");
-                      } catch (err) {
-                        setStatus(
-                          err instanceof Error ? err.message : String(err),
-                        );
-                      }
-                    });
-                  }}
-                >
-                  {hold === "device" ? "接入中…" : "在此设备接入"}
-                </Button>
-              </div>
-            </div>
-
-            {syncStatus ? (
-              <p
-                role="status"
-                className={
-                  syncStatus.startsWith("同步失败")
-                    ? "text-xs text-red-700"
-                    : "text-xs text-[var(--color-ink-muted)]"
-                }
-              >
-                {syncStatus}
-              </p>
-            ) : null}
-          </TabsContent>
-
-          <TabsContent value={prefsTab} when="display">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <Label htmlFor="show-holidays">显示中国大陆节假日</Label>
-                {todayLabel.kind !== "none" ? (
-                  <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
-                    今日：{todayLabel.name}
-                  </p>
-                ) : null}
-              </div>
-              <Switch
-                id="show-holidays"
-                checked={config.showHolidays}
-                onCheckedChange={(v) => void setShowHolidays(v)}
-              />
-            </div>
-
-            {!narrow ? (
-              <div className="flex items-center justify-between gap-4">
-                <Label htmlFor="widget-focus">悬浮窗聚焦当前</Label>
-                <Switch
-                  id="widget-focus"
-                  checked={config.widgetMode === "current"}
-                  onCheckedChange={(v) =>
-                    void setWidgetMode(v ? "current" : "full")
-                  }
-                />
-              </div>
-            ) : null}
-
-            {!narrow ? (
-              <div className="flex items-center justify-between gap-4">
-                <Label htmlFor="autostart">开机自启</Label>
-                <Switch
-                  id="autostart"
-                  checked={config.autostart}
-                  onCheckedChange={(v) => void setAutostart(v)}
-                />
-              </div>
-            ) : null}
-
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <Label htmlFor="reminders">开始前提醒</Label>
-                <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
-                  提前 {config.reminderMinutesBefore} 分钟
-                </p>
-              </div>
-              <Switch
-                id="reminders"
-                checked={config.remindersEnabled}
-                onCheckedChange={(v) => void setRemindersEnabled(v)}
-              />
-            </div>
-
-            {config.remindersEnabled ? (
-              <div className="flex flex-wrap items-center gap-2">
-                {([5, 10, 15] as ReminderMinutes[]).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={cn(
-                      "inline-flex h-8 items-center rounded-md border px-2.5 text-xs",
-                      config.reminderMinutesBefore === m
-                        ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
-                        : "border-[var(--color-line)] text-[var(--color-ink-muted)]",
-                    )}
-                    onClick={() => void setReminderMinutesBefore(m)}
-                  >
-                    {m} 分钟
-                  </button>
-                ))}
-              </div>
-            ) : null}
-
-            {!narrow ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <Label htmlFor="widget-opacity">悬浮窗透明度</Label>
-              <input
-                id="widget-opacity"
-                type="range"
-                min={40}
-                max={100}
-                step={1}
-                value={Math.round(config.widgetOpacity * 100)}
-                className="h-2 w-48 max-w-full accent-[var(--color-accent)]"
-                onChange={(e) =>
-                  void setWidgetOpacity(Number(e.target.value) / 100)
-                }
-              />
-              <span className="font-mono text-xs text-[var(--color-ink-muted)]">
-                {Math.round(config.widgetOpacity * 100)}%
-              </span>
-            </div>
-            ) : null}
-
-            <div className="flex flex-wrap items-center gap-3">
-              <Label>周视图时段</Label>
-              <select
-                className="h-8 rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-2 text-sm"
-                value={config.gridStartHour}
-                onChange={(e) => {
-                  void setGridHours(Number(e.target.value), config.gridEndHour);
-                }}
-              >
-                {Array.from({ length: 13 }, (_, i) => i).map((h) => (
-                  <option key={`s-${h}`} value={h}>
-                    {String(h).padStart(2, "0")}:00
-                  </option>
-                ))}
-              </select>
-              <span className="text-sm text-[var(--color-ink-muted)]">至</span>
-              <select
-                className="h-8 rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-2 text-sm"
-                value={config.gridEndHour}
-                onChange={(e) => {
-                  void setGridHours(config.gridStartHour, Number(e.target.value));
-                }}
-              >
-                {Array.from({ length: 24 }, (_, i) => i).map((h) => {
-                  const nextDay = h <= config.gridStartHour;
-                  return (
-                    <option key={`e-${h}`} value={h}>
-                      {nextDay ? "次日 " : ""}
-                      {String(h).padStart(2, "0")}:00
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-
-            {!narrow ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant={config.widgetVisible ? "secondary" : "default"}
-                disabled={busy}
-                onClick={() => void handleToggleWidget(!config.widgetVisible)}
-              >
-                {config.widgetVisible ? (
-                  <>
-                    <EyeOff className="h-4 w-4" />
-                    关闭悬浮窗
-                  </>
-                ) : (
-                  <>
-                    <Eye className="h-4 w-4" />
-                    打开悬浮窗
-                  </>
-                )}
-              </Button>
-            </div>
-            ) : null}
-
-            <div className="space-y-3 rounded-2xl border border-[var(--color-line)] p-4">
-              <h3 className="text-sm font-semibold">日程标签</h3>
-              <ul className="space-y-2">
-                {SCHEDULE_TAG_OPTIONS.map((opt) => (
-                  <li
-                    key={opt.id}
-                    className="flex items-center gap-3"
-                  >
-                    <span
-                      className="h-3.5 w-3.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: TAG_BAR[opt.id] }}
-                      aria-hidden
-                    />
-                    <Input
-                      value={
-                        tagLabelOverrides[opt.id] ??
-                        formatTagLabel(opt.id, {})
-                      }
-                      aria-label={`${formatTagLabel(opt.id, {})}显示名`}
-                      onChange={(e) => {
-                        const next = e.target.value;
-                        setTagLabelOverrides((prev) => ({
-                          ...prev,
-                          [opt.id]: next,
-                        }));
-                        setTagLabelOverride(opt.id, next);
-                      }}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </TabsContent>
-
-          <TabsContent value={prefsTab} when="data">
-            <CallAllowlistEditor refreshKey={prefsOpen && prefsTab === "data"} />
-            <button
-              type="button"
-              className="flex w-full items-center justify-between rounded-2xl border border-[var(--color-line)] px-4 py-3 text-left text-sm font-semibold"
-              onClick={() => setBlocklistOpen(true)}
-            >
-              应用黑名单
-              <ChevronLeft
-                className="h-4 w-4 rotate-180 text-[var(--color-ink-muted)]"
-                aria-hidden
-              />
-            </button>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                aria-busy={hold === "export" || undefined}
-                onClick={() => void handleExport()}
-              >
-                <Download className="h-4 w-4" />
-                {hold === "export" ? "导出中…" : "导出 JSON"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                aria-busy={hold === "import" || undefined}
-                onClick={() => void handleImport()}
-              >
-                <Upload className="h-4 w-4" />
-                {hold === "import" ? "导入中…" : "导入 JSON"}
-              </Button>
-            </div>
-            <AboutSection />
-          </TabsContent>
-        </Tabs>
-      </Dialog>
+        narrow={narrow}
+        focus={settingsNav.focus}
+        navToken={settingsNav.token}
+        config={config}
+        busy={busy}
+        syncHint={syncHint}
+        hold={hold}
+        joinCode={joinCode}
+        onJoinCode={setJoinCode}
+        deviceJoinCode={deviceJoinCode}
+        onDeviceJoinCode={setDeviceJoinCode}
+        deviceSyncCode={deviceSyncCode}
+        syncStatus={syncStatus}
+        todayLabel={todayLabel}
+        tagLabelOverrides={tagLabelOverrides}
+        onTagLabel={(id, next) => {
+          setTagLabelOverrides((prev) => ({ ...prev, [id]: next }));
+          setTagLabelOverride(id, next);
+        }}
+        onSoloMode={(value) => void setSoloMode(value)}
+        onSyncNow={() => void syncNow()}
+        onCouple={(patch) => void setCoupleIdentity(patch)}
+        onRelay={(url) => void setSyncRelayUrl(url)}
+        onUnpair={() => void unpair()}
+        onCreateInvite={() => {
+          void (async () => {
+            setBusy(true);
+            try {
+              await createInvite();
+            } catch (err) {
+              setStatus(err instanceof Error ? err.message : String(err));
+            } finally {
+              setBusy(false);
+            }
+          })();
+        }}
+        onJoin={() => {
+          void runHeld("join", async () => {
+            try {
+              await joinWithCode(joinCode);
+              setJoinCode("");
+              setStatus("已加入对方房间");
+            } catch (err) {
+              setStatus(err instanceof Error ? err.message : String(err));
+            }
+          });
+        }}
+        onCopyDeviceCode={() => {
+          void (async () => {
+            setBusy(true);
+            try {
+              const code = await ensureDeviceSyncCode();
+              setDeviceSyncCode(code);
+              try {
+                await navigator.clipboard.writeText(code);
+                setStatus("设备同步码已复制");
+              } catch {
+                setStatus("已生成设备同步码");
+              }
+            } catch (err) {
+              setStatus(err instanceof Error ? err.message : String(err));
+            } finally {
+              setBusy(false);
+            }
+          })();
+        }}
+        onStopSync={() => {
+          void stopRoomSync().then(() => {
+            setDeviceSyncCode(null);
+          });
+        }}
+        onJoinDevice={() => {
+          void runHeld("device", async () => {
+            try {
+              await joinWithDeviceCode(deviceJoinCode);
+              setDeviceJoinCode("");
+              setStatus("已接入多端同步");
+            } catch (err) {
+              setStatus(err instanceof Error ? err.message : String(err));
+            }
+          });
+        }}
+        onHolidays={(value) => void setShowHolidays(value)}
+        onWidgetMode={(mode) => void setWidgetMode(mode)}
+        onAutostart={(value) => void setAutostart(value)}
+        onReminders={(value) => void setRemindersEnabled(value)}
+        onReminderMinutes={(minutes) => void setReminderMinutesBefore(minutes)}
+        onOpacity={(value) => void setWidgetOpacity(value)}
+        onGridHours={(start, end) => void setGridHours(start, end)}
+        onToggleWidget={() => void handleToggleWidget(!config.widgetVisible)}
+        onExport={() => void handleExport()}
+        onImport={() => void handleImport()}
+        onOpenBlocklist={() => setBlocklistOpen(true)}
+      />
       <AppBlocklistPage
         open={blocklistOpen}
         onOpenChange={setBlocklistOpen}

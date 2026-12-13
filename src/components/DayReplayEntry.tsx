@@ -627,7 +627,7 @@ export function DayReplayEntry({
           </button>
           {allowlist.length === 0 ? (
             <p className="text-xs leading-relaxed text-[var(--color-ink-muted)]">
-              号码名单为空时通话不会出现；到 设置 → 数据 里改。
+              号码名单为空时通话不会出现；到 设置 → 隐私 里改。
             </p>
           ) : null}
         </div>

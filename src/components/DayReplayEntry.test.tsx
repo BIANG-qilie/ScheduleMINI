@@ -144,7 +144,7 @@ describe("DayReplayEntry", () => {
       />,
     );
     expect(
-      screen.getByText("号码名单为空时通话不会出现；到 设置 → 数据 里改。"),
+      screen.getByText("号码名单为空时通话不会出现；到 设置 → 隐私 里改。"),
     ).toBeTruthy();
     expect(screen.queryByLabelText("名单号码")).toBeNull();
     expect(screen.queryByRole("button", { name: "加入" })).toBeNull();

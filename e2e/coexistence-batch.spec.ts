@@ -102,7 +102,7 @@ test.describe("导入失败", () => {
   test("非法 JSON 在页内显示红色错误", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: "设置" }).click();
-    await page.getByRole("tab", { name: "数据" }).click();
+    await page.getByRole("tab", { name: "备份" }).click();
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser"),
       page.getByRole("button", { name: "导入 JSON" }).click(),

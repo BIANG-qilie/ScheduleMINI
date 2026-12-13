@@ -22,6 +22,16 @@ type DialogProps = {
   panel?: boolean;
   /** 贴底的矮层，大约占屏幕三分之一 */
   third?: boolean;
+  /** 内容自己排版：去掉内边距，正文区交给子节点滚动 */
+  flush?: boolean;
+  /** 标题左侧，例如返回 */
+  leading?: React.ReactNode;
+  /** 标题右侧、关闭按钮之前 */
+  accessory?: React.ReactNode;
+  /** 视觉标题。缺省用 title；对话框无障碍名仍是 title */
+  heading?: string;
+  headingClassName?: string;
+  centerHeading?: boolean;
   style?: React.CSSProperties;
   /**
    * 仅手机：整张卡片离底边的距离（px）。
@@ -42,6 +52,12 @@ export function Dialog({
   dense = false,
   panel = false,
   third = false,
+  flush = false,
+  leading,
+  accessory,
+  heading,
+  headingClassName,
+  centerHeading = false,
   mobileLift,
   style,
 }: DialogProps) {
@@ -67,6 +83,31 @@ export function Dialog({
   }, [open, onOpenChange]);
 
   if (!open) return null;
+
+  const closeButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="shrink-0"
+      aria-label="关闭"
+      onClick={() => onOpenChange(false)}
+    >
+      <X className="h-4 w-4" aria-hidden />
+    </Button>
+  );
+  const titleNode = (
+    <h2
+      className={cn(
+        "font-display font-medium leading-none tracking-tight text-[var(--color-ink)]",
+        third ? "text-lg" : "text-[1.65rem]",
+        eyebrow && !centerHeading && "mt-1",
+        headingClassName,
+      )}
+    >
+      {heading ?? title}
+    </h2>
+  );
 
   // 此刻页有位移动画和滚动裁剪。对话框留在那一块里时，fixed 盖不住顶栏。
   return createPortal(
@@ -99,7 +140,7 @@ export function Dialog({
             : dense
               ? "sm:max-w-md"
               : "sm:max-w-lg",
-          !panel && !dense && !third && "p-5 sm:p-6",
+          !panel && !dense && !third && !flush && "p-5 sm:p-6",
           third && "create-sheet",
           className,
         )}
@@ -134,42 +175,52 @@ export function Dialog({
         </div>
         <div
           className={cn(
-            "sheet-head flex shrink-0 items-start justify-between gap-4 border-b border-[var(--color-line)]",
-            panel || dense ? "px-5 py-4 sm:px-7" : third ? "mb-3 px-4 pt-1" : "mb-5",
+            "sheet-head flex shrink-0 gap-4 border-b border-[var(--color-line)]",
+            centerHeading ? "items-center" : "items-start justify-between",
+            flush || panel || dense ? "px-5 py-4 sm:px-6" : third ? "mb-3 px-4 pt-1" : "mb-5",
           )}
         >
-          <div className="min-w-0 pt-0.5">
-            {eyebrow ? <p className="kicker">{eyebrow}</p> : null}
-            <h2
-              className={cn(
-                "font-display font-medium leading-none tracking-tight text-[var(--color-ink)]",
-                third ? "text-lg" : "text-[1.65rem]",
-                eyebrow && "mt-1",
-              )}
-            >
-              {title}
-            </h2>
-            {description ? (
-              <p className="mt-2 text-sm leading-relaxed text-[var(--color-ink-muted)]">
-                {description}
-              </p>
-            ) : null}
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="shrink-0"
-            aria-label="关闭"
-            onClick={() => onOpenChange(false)}
-          >
-            <X className="h-4 w-4" aria-hidden />
-          </Button>
+          {centerHeading ? (
+            <>
+              <div className="flex min-w-16 shrink-0 items-center">{leading}</div>
+              <h2
+                className={cn(
+                  "min-w-0 flex-1 text-center font-sans text-[17px] font-semibold leading-none text-[var(--color-ink)]",
+                  headingClassName,
+                )}
+              >
+                {heading ?? title}
+              </h2>
+              <div className="flex min-w-16 shrink-0 items-center justify-end gap-2">
+                {accessory}
+                {closeButton}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="min-w-0 pt-0.5">
+                {leading}
+                {eyebrow ? <p className="kicker">{eyebrow}</p> : null}
+                {titleNode}
+                {description ? (
+                  <p className="mt-2 text-sm leading-relaxed text-[var(--color-ink-muted)]">
+                    {description}
+                  </p>
+                ) : null}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {accessory}
+                {closeButton}
+              </div>
+            </>
+          )}
         </div>
         <div
           className={cn(
             "min-h-0 flex-1 overflow-x-hidden overflow-y-auto",
-            panel
+            flush
+              ? "flex flex-col !overflow-hidden p-0"
+              : panel
               ? "px-5 py-5 sm:px-7 sm:py-6"
               : dense
                 ? "flex flex-col gap-5 px-4 py-4"

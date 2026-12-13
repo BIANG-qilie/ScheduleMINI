@@ -1995,3 +1995,393 @@ button.ledger-card {
     animation: none;
   }
 }
+
+/* 设置：方案 C 侧栏 / 手机分组列表。色板沿用念念笔记的粉。 */
+.settings-shell {
+  --color-bg: #f7eef2;
+  --color-bg-deep: #f0e0e6;
+  --color-surface: #fffafb;
+  --color-ink: #2a1a20;
+  --color-ink-muted: #8a6572;
+  --color-accent: #e2447a;
+  --color-accent-soft: #fce4ec;
+  --color-line: #f0d4dc;
+  --color-danger: #9f2d2d;
+  background: var(--color-surface);
+}
+.settings-shell .sheet-head {
+  background: linear-gradient(180deg, #fff7f9, var(--color-surface));
+}
+.settings-shell .kicker {
+  letter-spacing: 0.04em;
+  font-size: 12px;
+}
+.settings-badge {
+  font-size: 12px;
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  border: 1px solid color-mix(in oklab, var(--color-accent) 18%, white);
+  padding: 6px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.settings-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  min-width: 64px;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  font-size: 16px;
+  font-weight: 500;
+  padding: 0;
+}
+.phone-sheet .settings-back {
+  min-height: 0;
+  background: transparent;
+}
+.settings-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+.settings-layout.is-phone {
+  display: block;
+  overflow: auto;
+  padding: 4px 16px 28px;
+}
+.settings-side {
+  background: linear-gradient(180deg, #fff5f8, #fceef3);
+  border-right: 1px solid var(--color-line);
+  overflow: auto;
+  padding: 18px 12px;
+}
+.settings-nav {
+  display: grid;
+  gap: 4px;
+}
+.settings-nav button {
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  padding: 10px 12px;
+  color: var(--color-ink-muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+.settings-nav button[aria-selected="true"] {
+  background: white;
+  color: var(--color-ink);
+  box-shadow: 0 1px 0 var(--color-line);
+}
+.settings-nav-label {
+  display: block;
+}
+.settings-nav-hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.settings-main {
+  min-height: 0;
+  overflow: auto;
+  padding: 22px 28px 32px;
+}
+.settings-fixed {
+  flex: none;
+  height: auto;
+}
+.settings-stack,
+.settings-phone-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.settings-stack {
+  gap: 10px;
+}
+.settings-stack > .settings-primary:not(.settings-block) {
+  align-self: flex-start;
+}
+.settings-phone-stack {
+  gap: 14px;
+}
+.settings-card {
+  border: 1px solid var(--color-line);
+  border-radius: 18px;
+  background: color-mix(in oklab, var(--color-bg) 35%, var(--color-surface));
+  padding: 14px;
+}
+.settings-card h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+}
+.settings-row + .settings-row,
+.settings-hours {
+  margin-top: 8px;
+}
+.settings-hours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.settings-hint {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.settings-sec {
+  margin: 0;
+  padding: 0 14px;
+  color: var(--color-ink-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.settings-inset {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: #fdf6f8;
+}
+.settings-inset > * + * {
+  border-top: 1px solid var(--color-line);
+}
+.settings-li,
+.settings-row-btn {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 550;
+  text-align: left;
+}
+.settings-row-btn:disabled {
+  opacity: 0.5;
+}
+.settings-li-value {
+  margin-left: auto;
+  color: var(--color-ink-muted);
+  font-size: 14px;
+}
+.settings-group-list {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: #fdf6f8;
+}
+.settings-group-btn {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 9px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.settings-group-list .settings-group-btn + .settings-group-btn {
+  background-image: linear-gradient(var(--color-line), var(--color-line));
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: calc(100% - 54px) 1px;
+}
+.settings-ico {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.settings-group-copy {
+  min-width: 0;
+  flex: 1;
+}
+.settings-group-label {
+  display: block;
+  font-size: 15px;
+  font-weight: 550;
+}
+.settings-group-hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-ink-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.settings-chev {
+  flex: none;
+  color: #c39aa8;
+}
+.settings-linkrow {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  background: var(--color-surface);
+  padding: 12px 14px;
+  font-size: 14px;
+  font-weight: 650;
+  text-align: left;
+}
+.settings-textarea {
+  width: 100%;
+  min-height: 56px;
+  resize: vertical;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--color-bg) 28%, var(--color-surface));
+  padding: 9px 11px;
+  color: var(--color-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.settings-textarea:focus-visible {
+  border-color: var(--color-ink);
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 35%, transparent);
+}
+.phone-sheet .settings-textarea {
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 8px 0;
+  font-size: 16px;
+}
+.settings-shell .settings-plain-input {
+  height: 38px;
+  border: 0 !important;
+  background: transparent !important;
+  padding-left: 0;
+  padding-right: 0;
+  box-shadow: none !important;
+}
+.settings-shell button.settings-primary {
+  border-color: transparent;
+  background: var(--color-accent);
+  color: #fff;
+}
+.settings-shell button.settings-primary:hover {
+  background: color-mix(in oklab, var(--color-accent) 88%, black);
+}
+.settings-shell button.settings-block {
+  width: 100%;
+}
+.settings-shell button.settings-soft-danger {
+  border-color: color-mix(in oklab, var(--color-danger) 28%, white);
+  background: #fde8e8;
+  color: var(--color-danger);
+}
+.settings-shell button[class*="rounded"]:not([role="switch"]) {
+  border-radius: 12px;
+}
+.settings-accent-text {
+  color: var(--color-accent);
+}
+.settings-danger-text {
+  color: var(--color-danger);
+}
+.settings-link {
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.settings-link:disabled {
+  color: #c39aa8;
+}
+.settings-chip {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: #fff;
+  padding: 0 12px;
+  color: var(--color-ink-muted);
+  font-size: 13px;
+}
+.settings-chip.is-on {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: #fff;
+}
+.settings-tag {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.settings-dot {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 50%;
+}
+.settings-select {
+  height: 32px;
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  background: #fff;
+  padding: 0 8px;
+  color: var(--color-ink);
+  font-size: 13px;
+}
+.settings-range {
+  height: 6px;
+  min-width: 0;
+  flex: 1;
+  accent-color: var(--color-accent);
+}
+.settings-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.08em;
+}
+.phone-sheet .settings-group-btn {
+  min-height: 58px;
+  border-radius: 0;
+}
+.phone-sheet .settings-row-btn,
+.phone-sheet .settings-li {
+  min-height: 48px;
+}
+.phone-sheet .settings-link {
+  min-height: 0;
+  border-radius: 0;
+}
+.phone-sheet .settings-linkrow {
+  border-radius: 16px;
+}

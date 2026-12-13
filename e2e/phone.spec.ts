@@ -57,18 +57,29 @@ test.describe("手机宽度", () => {
     await expect(page.locator("p.font-display", { hasText: "本周" })).toBeVisible();
   });
 
-  test("设置仍是我们、显示、数据", async ({ page }) => {
+  test("设置是六组列表，进入后能返回", async ({ page }) => {
     await page.goto("/");
     await openPhoneSettings(page);
     const dialog = page.getByRole("dialog", { name: "设置" });
-    await expect(dialog.getByRole("tab", { name: "我们" })).toBeVisible();
-    await expect(dialog.getByRole("tab", { name: "显示" })).toBeVisible();
-    await expect(dialog.getByRole("tab", { name: "数据" })).toBeVisible();
-    await dialog.getByRole("tab", { name: "我们" }).click();
-    await expect(dialog.getByLabel("单人模式")).toBeVisible();
-    await dialog.getByRole("tab", { name: "显示" }).click();
-    await expect(dialog.getByLabel("开始前提醒")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "我们" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "同步" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "显示" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "提醒" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "隐私" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "备份" })).toBeVisible();
+    await expect(dialog.getByText("单人模式、名字与颜色")).toBeVisible();
     await expect(dialog.getByLabel("开机自启")).toHaveCount(0);
+    await expect(dialog.getByLabel("悬浮窗聚焦当前")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "我们" }).click();
+    await expect(dialog.getByLabel("单人模式")).toBeVisible();
+    await dialog.getByRole("button", { name: "返回设置" }).click();
+    await dialog.getByRole("button", { name: "显示" }).click();
+    await expect(dialog.getByLabel("显示中国大陆节假日")).toBeVisible();
+    await expect(dialog.getByLabel("开始前提醒")).toHaveCount(0);
+    await expect(dialog.getByLabel("开机自启")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "返回设置" }).click();
+    await dialog.getByRole("button", { name: "提醒" }).click();
+    await expect(dialog.getByLabel("开始前提醒")).toBeVisible();
   });
 });
 

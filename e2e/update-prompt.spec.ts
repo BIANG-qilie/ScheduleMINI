@@ -117,7 +117,7 @@ test.describe("检查更新", () => {
     await mockFeed(page, `v${pkg.version}`);
     await page.goto("/");
     await page.getByRole("button", { name: "设置" }).first().click();
-    await page.getByRole("tab", { name: "数据" }).click();
+    await page.getByRole("tab", { name: "备份" }).click();
     await expect(page.getByText(`念念笔记 v${pkg.version}`)).toBeVisible();
     await page.getByRole("button", { name: "检查更新" }).click();
     await expect(page.getByRole("status").filter({ hasText: "已是最新版本" })).toBeVisible();

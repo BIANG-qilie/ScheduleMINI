@@ -59,7 +59,7 @@ test.describe("手机此刻", () => {
     await page.getByRole("button", { name: "小工具", exact: true }).click();
     await page.getByRole("button", { name: "设置", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "设置" });
-    await dialog.getByRole("tab", { name: "我们" }).click();
+    await dialog.getByRole("button", { name: "我们", exact: true }).click();
     await dialog.getByLabel("称呼").fill("宝宝");
     await dialog.getByRole("button", { name: "关闭", exact: true }).click();
     await expect(dialog).toBeHidden();

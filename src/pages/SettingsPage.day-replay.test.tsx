@@ -30,15 +30,22 @@ describe("SettingsPage main section", () => {
     expect(replay).toContain("已补录");
   });
 
-  it("opens the same app blocklist page from settings data and replay", () => {
+  it("opens the same app blocklist page from settings privacy and replay", () => {
     const settings = readFileSync(new URL("./SettingsPage.tsx", import.meta.url), "utf8");
+    const dialog = readFileSync(
+      new URL("../components/settings/SettingsDialog.tsx", import.meta.url),
+      "utf8",
+    );
     const replay = readFileSync(
       new URL("../components/DayReplayEntry.tsx", import.meta.url),
       "utf8",
     );
     expect(settings).toContain('from "@/components/AppBlocklistPage"');
+    expect(settings).toContain("<AppBlocklistPage");
     expect(replay).toContain('from "@/components/AppBlocklistPage"');
-    expect(settings).toMatch(/when="data"[\s\S]*应用黑名单/);
+    const privacy = dialog.slice(dialog.indexOf("function PrivacyPanel"));
+    expect(privacy.slice(0, 700)).toContain("应用黑名单");
+    expect(dialog).toContain('group === "privacy"');
     expect(replay).toContain("应用黑名单");
     expect(replay).toContain("<AppBlocklistPage");
   });

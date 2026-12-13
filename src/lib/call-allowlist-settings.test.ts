@@ -15,7 +15,7 @@ describe("allowlist settings and replay share one key", () => {
       },
     };
 
-    // 设置「数据」分页写入
+    // 设置「隐私」分组写入
     writeCallAllowlist(["+8613800138000", "+8613900139000"], storage);
     expect(memory.get(CALL_ALLOWLIST_STORAGE_KEY)).toBe(
       JSON.stringify(["+8613800138000", "+8613900139000"]),
