@@ -177,7 +177,7 @@ class NearBridge(private val activity: MainActivity) {
         startRadio()
     }
 
-    @SuppressLint("MissingPermission", "NewApi")
+    @SuppressLint("MissingPermission")
     private fun startRadio() {
         if (radioOn) return
         val adapter = adapter() ?: return
@@ -187,13 +187,11 @@ class NearBridge(private val activity: MainActivity) {
         val token = ourToken ?: return
         val nonce = ourNonce ?: return
         try {
+            // startAdvertising 用的就是 4.x 传统广播。Builder 没有公开的 setLegacy。
             val settings = AdvertiseSettings.Builder()
                 .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
                 .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
                 .setConnectable(false)
-                .apply {
-                    if (Build.VERSION.SDK_INT >= 26) setLegacy(true)
-                }
                 .build()
             val data = AdvertiseData.Builder()
                 .setIncludeDeviceName(false)
