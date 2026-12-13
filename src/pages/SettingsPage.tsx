@@ -119,6 +119,7 @@ import { WeeklyReportList, type WeeklyReportRow } from "@/components/WeeklyRepor
 import { WeeklyReportStory } from "@/components/WeeklyReportStory";
 import { startWeeklyReportLoop, listenForWeeklyReportOpen } from "@/lib/weekly-report-notify";
 import { loadWeeklyReportList, loadWeeklyReportStory } from "@/lib/weekly-report-client";
+import { loadWeekReviewPhotos, type ResolvedWeekPhoto } from "@/lib/weekly-report-photos";
 import { unlockWeeklyReportAudio } from "@/lib/weekly-report-audio";
 import type { WeeklyStory } from "@/lib/weekly-report";
 import type { WeeklyReportCast } from "@/lib/weekly-report-room";
@@ -315,6 +316,7 @@ export function SettingsPage() {
   const [reportError, setReportError] = useState<string | null>(null);
   const [reportStory, setReportStory] = useState<WeeklyStory | null>(null);
   const [reportCast, setReportCast] = useState<WeeklyReportCast | null>(null);
+  const [reportPhotos, setReportPhotos] = useState<ResolvedWeekPhoto[]>([]);
   const openReport = async (weekId: string) => {
     unlockWeeklyReportAudio();
     const current = useConfigStore.getState().config;
@@ -330,6 +332,19 @@ export function SettingsPage() {
       setReportListOpen(true);
       return;
     }
+    let photos: ResolvedWeekPhoto[] = [];
+    try {
+      photos = await loadWeekReviewPhotos({
+        span: result.story.span,
+        memories: current.dayMemories ?? [],
+        deletedDayMemories: current.deletedDayMemories ?? {},
+        inviteCode: current.couple.inviteCode || "",
+        baseUrl: current.syncRelayUrl,
+      });
+    } catch {
+      photos = [];
+    }
+    setReportPhotos(photos);
     setReportStory(result.story);
     setReportCast(result.cast);
     setReportWeekId(weekId);
@@ -2364,6 +2379,7 @@ export function SettingsPage() {
           key={reportWeekId ?? reportStory.span.id}
           story={reportStory}
           cast={reportCast}
+          photos={reportPhotos}
           onClose={() => setReportOpen(false)}
         />
       ) : null}
