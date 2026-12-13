@@ -120,7 +120,20 @@ function trackedEqual(before: ScheduleItem, after: ScheduleItem) {
     sameText(before.workSecondary, after.workSecondary) &&
     Boolean(before.isCourseSwap) === Boolean(after.isCourseSwap) &&
     (before.durationMinutes ?? 0) === (after.durationMinutes ?? 0) &&
-    ownerOf(before) === ownerOf(after)
+    ownerOf(before) === ownerOf(after) &&
+    sameNodes(before.coexistenceNodes, after.coexistenceNodes)
+  );
+}
+
+function sameNodes(
+  before?: { cuts: string[]; texts: string[] },
+  after?: { cuts: string[]; texts: string[] },
+) {
+  const left = before ?? { cuts: [], texts: [] };
+  const right = after ?? { cuts: [], texts: [] };
+  return (
+    left.cuts.join("\n") === right.cuts.join("\n") &&
+    left.texts.join("\n") === right.texts.join("\n")
   );
 }
 

@@ -1,5 +1,9 @@
 import { z } from "zod";
 import {
+  CoexistenceNodesSchema,
+  normalizeCoexistenceNodes,
+} from "@/lib/coexistence-nodes";
+import {
   DAY_MEMORY_DAY_MAX_BYTES,
   DAY_MEMORY_FILE_RE,
   DAY_MEMORY_MIME,
@@ -570,6 +574,14 @@ export const ScheduleItemSchema = z
     /** 倒数日高亮。双方都能设、能取消，跟着这条日程一起同步。 */
     countdown: z.boolean().optional(),
     /**
+     * 这一次共处的截断点。texts 和切开后的段一一对应，内容可以为空。
+     * 旧日程没有这个字段。读不出来就丢掉节点，不把整份日程打回样例。
+     */
+    coexistenceNodes: z.preprocess(
+      (value) => normalizeCoexistenceNodes(value),
+      CoexistenceNodesSchema.optional(),
+    ),
+    /**
      * 仅一次的真实时长（分钟）。钟点相同或跨过不止一个午夜时，用它还原起止。
      * 缺省则仍按 start/end 钟点；旧端去掉该字段后只显示钟点。
      * 通话补录另有 48 小时上限；这里允许更长的一次日程。
@@ -764,6 +776,10 @@ export const AppConfigSchema = z
                 }),
               )
               .default([]),
+            coexistenceNodes: z.preprocess(
+              (value) => normalizeCoexistenceNodes(value),
+              CoexistenceNodesSchema.optional(),
+            ),
           })
           .nullable()
           .default(null),

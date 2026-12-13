@@ -9,6 +9,7 @@ import { useConfigStore } from "@/store/config-store";
 function session(patch?: {
   startedAt?: string;
   pauses?: { pausedAt: string; resumedAt?: string }[];
+  coexistenceNodes?: { cuts: string[]; texts: string[] };
 }) {
   const config = defaultConfig();
   config.items = [];
@@ -26,6 +27,9 @@ function session(patch?: {
       id: "session-1",
       startedAt: patch?.startedAt ?? "2026-12-13T08:40:00.000Z",
       pauses: patch?.pauses ?? [],
+      ...(patch?.coexistenceNodes
+        ? { coexistenceNodes: patch.coexistenceNodes }
+        : {}),
     },
     updatedAt: "2026-12-13T08:40:00.000Z",
     log: [],
@@ -242,5 +246,128 @@ describe("结束共处先编辑再填入", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(useConfigStore.getState().config.coexistence.current?.id).toBe("session-1");
     expect(useConfigStore.getState().config.items).toHaveLength(0);
+  });
+});
+
+describe("共处节点", () => {
+  it("顶栏不放截断", () => {
+    render(<CoexistenceBar />);
+    expect(screen.queryByRole("button", { name: /截断/ })).toBeNull();
+  });
+
+  it("此刻可以按当前分钟截断，关掉结束页后还在", async () => {
+    const user = userEvent.setup();
+    render(<CoexistenceBar timeline />);
+    await user.click(screen.getByRole("button", { name: "截断 10:21" }));
+    expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes?.cuts).toEqual([
+      "10:21",
+    ]);
+
+    await user.click(screen.getByRole("button", { name: /^结束$/ }));
+    expect(dialog().textContent).toMatch(/10:21 落在结束上/);
+    await user.click(screen.getByRole("button", { name: "关闭结束共处" }));
+
+    expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes?.cuts).toEqual([
+      "10:21",
+    ]);
+    expect(useConfigStore.getState().config.items).toHaveLength(0);
+  });
+
+  it("同一分钟再截一次会说明已经截过", async () => {
+    const user = userEvent.setup();
+    render(<CoexistenceBar timeline />);
+    await user.click(screen.getByRole("button", { name: "截断 10:21" }));
+    await user.click(screen.getByRole("button", { name: "截断 10:21" }));
+    expect(screen.getByRole("alert").textContent).toContain("这一分钟已经截过");
+    expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes?.cuts).toEqual([
+      "10:21",
+    ]);
+  });
+
+  it("内容空着也能填入，节点记在这一条上", async () => {
+    const user = userEvent.setup();
+    session({ coexistenceNodes: { cuts: ["09:10"], texts: ["", ""] } });
+    render(<CoexistenceBar timeline />);
+    await user.click(screen.getByRole("button", { name: /^结束$/ }));
+    await user.click(screen.getByRole("button", { name: "填入日程" }));
+
+    const { config } = useConfigStore.getState();
+    expect(config.coexistence.current).toBeNull();
+    expect(config.items).toHaveLength(1);
+    expect(config.items[0].coexistenceNodes).toEqual({ cuts: ["09:10"], texts: ["", ""] });
+  });
+
+  it("不记入不留下节点", async () => {
+    const user = userEvent.setup();
+    session({ coexistenceNodes: { cuts: ["09:10"], texts: ["散步", ""] } });
+    render(<CoexistenceBar timeline />);
+    await user.click(screen.getByRole("button", { name: /^结束$/ }));
+    await user.click(screen.getByRole("button", { name: "不记入" }));
+
+    const { config } = useConfigStore.getState();
+    expect(config.coexistence.current).toBeNull();
+    expect(config.items).toHaveLength(0);
+    expect(config.coexistence.log[0]).not.toHaveProperty("coexistenceNodes");
+  });
+
+  it("结束时间把截断点留在外面时不能填入，截断点还在", async () => {
+    const user = userEvent.setup();
+    session({
+      coexistenceNodes: {
+        cuts: ["09:10", "10:00"],
+        texts: ["散步", "吃饭", "回家"],
+      },
+    });
+    render(<CoexistenceBar timeline />);
+    await user.click(screen.getByRole("button", { name: /^结束$/ }));
+    fireEvent.change(screen.getByLabelText("结束", { selector: "input" }), {
+      target: { value: "09:30" },
+    });
+    expect(screen.getByRole("alert").textContent).toMatch(/10:00/);
+    await user.click(screen.getByRole("button", { name: "填入日程" }));
+
+    const current = useConfigStore.getState().config.coexistence.current;
+    expect(current).not.toBeNull();
+    expect(current?.coexistenceNodes?.cuts).toEqual(["09:10", "10:00"]);
+    expect(useConfigStore.getState().config.items).toHaveLength(0);
+  });
+
+  it("可以改截断点的时间，也可以去掉", async () => {
+    const user = userEvent.setup();
+    session({
+      coexistenceNodes: {
+        cuts: ["09:10", "10:00"],
+        texts: ["散步", "吃饭", "回家"],
+      },
+    });
+    render(<CoexistenceBar timeline />);
+    await user.click(screen.getByRole("button", { name: /^结束$/ }));
+    await user.click(screen.getByRole("button", { name: "截断点 10:00" }));
+    fireEvent.change(screen.getByLabelText("截断点时间"), {
+      target: { value: "09:40" },
+    });
+    expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes).toEqual({
+      cuts: ["09:10", "09:40"],
+      texts: ["散步", "吃饭", "回家"],
+    });
+
+    await user.click(screen.getByRole("button", { name: "截断点 09:40" }));
+    await user.click(screen.getByRole("button", { name: "去掉" }));
+    expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes).toEqual({
+      cuts: ["09:10"],
+      texts: ["散步", "吃饭 · 回家"],
+    });
+  });
+
+  it("暂停不另开一个截断点", async () => {
+    const user = userEvent.setup();
+    session({ coexistenceNodes: { cuts: ["09:10"], texts: ["散步", ""] } });
+    render(<CoexistenceBar timeline />);
+    await user.click(screen.getByRole("button", { name: "暂停" }));
+    expect(screen.getByText(/暂停/)).toBeTruthy();
+    expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes).toEqual({
+      cuts: ["09:10"],
+      texts: ["散步", ""],
+    });
   });
 });

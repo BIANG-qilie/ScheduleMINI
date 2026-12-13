@@ -283,6 +283,50 @@ describe("two clients against a local relay", () => {
     expect(b.items.some((it) => it.title.includes("共处"))).toBe(false);
   });
 
+  it("共处节点跟着进行中的会话和写好的日程到另一台", async () => {
+    const code = generateInviteCode(6);
+    const a = client({ inviteCode: code });
+    const b = client({ inviteCode: code });
+    const startedAt = "2026-10-20T01:00:00.000Z";
+    const nodes = { cuts: ["09:10"], texts: ["散步", "吃饭"] };
+    a.coexistence = {
+      current: {
+        id: "together",
+        startedAt,
+        pauses: [],
+        coexistenceNodes: nodes,
+      },
+      updatedAt: startedAt,
+    };
+    await sync(a);
+    await sync(b);
+    expect(b.coexistence?.current?.coexistenceNodes).toEqual(nodes);
+
+    a.items = [
+      {
+        id: "shared-coex",
+        start: "09:00",
+        end: "10:21",
+        title: "共处",
+        weekdays: [],
+        enabled: true,
+        recurrence: "once",
+        date: "2026-10-20",
+        tag: "life",
+        skippedDates: [],
+        owner: "shared",
+        ownerId: a.couple.memberId,
+        updatedAt: stamp(),
+        coexistenceNodes: nodes,
+      },
+    ];
+    await sync(a);
+    await sync(b);
+    const item = b.items.find((it) => it.id === "shared-coex");
+    expect(item?.owner).toBe("shared");
+    expect(item?.coexistenceNodes).toEqual(nodes);
+  });
+
   it("A 新建后唤醒 B 的长轮询，B 同步即可见", async () => {
     const code = generateInviteCode(6);
     const a = client({ inviteCode: code, selfName: "甲" });

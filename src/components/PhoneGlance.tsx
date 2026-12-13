@@ -227,7 +227,7 @@ export function PhoneGlance({
       {bothFree ? <p className="now-hint">你们现在都空着</p> : null}
 
       <div className="phone-coex">
-        <CoexistenceBar />
+        <CoexistenceBar timeline />
       </div>
     </div>
   );

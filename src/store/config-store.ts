@@ -74,6 +74,10 @@ import {
   type CoexistenceItemDraft,
 } from "@/lib/coexistence-draft";
 import {
+  normalizeCoexistenceNodes,
+  type CoexistenceNodes,
+} from "@/lib/coexistence-nodes";
+import {
   ACTIVITY_SYNC_MISSING,
   anniversaryChangeDraft,
   batchDraft,
@@ -170,6 +174,8 @@ type ConfigState = {
   startCoexistence: () => Promise<void>;
   pauseCoexistence: () => Promise<void>;
   resumeCoexistence: () => Promise<void>;
+  /** 进行中的截断点。关掉结束页也不会清掉。 */
+  setCoexistenceNodes: (nodes: CoexistenceNodes | undefined) => Promise<void>;
   /**
    * 结束共处。
    * createSharedItem 时写入仅一次日程；传入 item 时用编辑后的字段，否则用壁钟预填。
@@ -1186,6 +1192,26 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         ...config.coexistence,
         updatedAt: resumedAt,
         current: { ...cur, pauses },
+      },
+    });
+    if (get().config.couple.inviteCode) void syncNow();
+  },
+
+  setCoexistenceNodes: async (nodes) => {
+    const { config, setConfig, syncNow } = get();
+    const cur = config.coexistence.current;
+    if (!cur) return;
+    const normalized = normalizeCoexistenceNodes(nodes);
+    const updatedAt = new Date().toISOString();
+    const current = { ...cur };
+    if (normalized) current.coexistenceNodes = normalized;
+    else delete current.coexistenceNodes;
+    await setConfig({
+      ...config,
+      coexistence: {
+        ...config.coexistence,
+        updatedAt,
+        current,
       },
     });
     if (get().config.couple.inviteCode) void syncNow();

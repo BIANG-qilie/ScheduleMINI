@@ -5,6 +5,11 @@ import {
   type ItemOwner,
   type ScheduleTag,
 } from "@/lib/config";
+import {
+  assessNodes,
+  normalizeCoexistenceNodes,
+  type CoexistenceNodes,
+} from "@/lib/coexistence-nodes";
 
 export type CoexistenceItemDraft = {
   title: string;
@@ -14,6 +19,7 @@ export type CoexistenceItemDraft = {
   end: string;
   tag: ScheduleTag;
   owner: ItemOwner;
+  nodes?: CoexistenceNodes;
 };
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -23,6 +29,7 @@ type CoexistenceCurrent = {
   id: string;
   startedAt: string;
   pauses: { pausedAt: string; resumedAt?: string }[];
+  coexistenceNodes?: CoexistenceNodes;
 };
 
 export function draftFromCoexistenceFields(
@@ -48,13 +55,18 @@ export function previewCoexistenceDraft(current: CoexistenceCurrent, now = new D
     pauses: current.pauses,
   };
   const fields = buildCoexistenceSharedItemFields(finished);
+  const nodes = normalizeCoexistenceNodes(current.coexistenceNodes);
   return {
-    draft: draftFromCoexistenceFields(fields),
+    draft: {
+      ...draftFromCoexistenceFields(fields),
+      ...(nodes ? { nodes } : {}),
+    },
     netLabel: fields.note,
   };
 }
 
 export function coexistenceItemFromDraft(draft: CoexistenceItemDraft) {
+  const nodes = normalizeCoexistenceNodes(draft.nodes);
   return {
     start: draft.start,
     end: draft.end,
@@ -66,6 +78,7 @@ export function coexistenceItemFromDraft(draft: CoexistenceItemDraft) {
     date: draft.date,
     tag: draft.tag,
     owner: draft.owner,
+    ...(nodes ? { coexistenceNodes: nodes } : {}),
   };
 }
 
@@ -80,6 +93,14 @@ export function validateCoexistenceItemDraft(draft: CoexistenceItemDraft): strin
     return "请填写开始和结束时间";
   }
   if (draft.start === draft.end) return "结束时间不能与开始时间相同";
+  const nodes = normalizeCoexistenceNodes(draft.nodes);
+  if (nodes) {
+    const assessed = assessNodes(
+      { date: draft.date, start: draft.start, end: draft.end },
+      nodes,
+    );
+    if (!assessed.ok) return assessed.message ?? "截断点不在这段时间里";
+  }
   const parsed = ScheduleItemSchema.safeParse({
     id: "coex-draft",
     ...coexistenceItemFromDraft(draft),

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { format } from "date-fns";
 import { zhCN } from "date-fns/locale";
-import { Calendar, Clock, Pencil, StickyNote, X } from "lucide-react";
+import { Calendar, Clock, Diamond, Pencil, StickyNote, X } from "lucide-react";
 import { choiceIcon } from "@/components/choice-icons";
 import { OwnerChoices, TagChoices } from "@/components/ChoiceTiles";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,9 @@ import {
   partnerFacingName,
   type ItemOwner,
 } from "@/lib/config";
+import { CoexistenceNodesEditor } from "@/components/CoexistenceNodes";
 import type { CoexistenceItemDraft } from "@/lib/coexistence-draft";
+import type { CoexistenceNodes } from "@/lib/coexistence-nodes";
 import { ownerThemeStyle } from "@/lib/owner-theme";
 import { useConfigStore } from "@/store/config-store";
 import { cn } from "@/lib/utils";
@@ -23,6 +25,7 @@ type Props = {
   error: string | null;
   busy: boolean;
   onChange: (draft: CoexistenceItemDraft) => void;
+  onNodes: (nodes: CoexistenceNodes | undefined) => void;
   onDismiss: () => void;
   onDiscard: () => void;
   onCommit: () => void;
@@ -85,6 +88,7 @@ export function CoexistenceEndSheet({
   error,
   busy,
   onChange,
+  onNodes,
   onDismiss,
   onDiscard,
   onCommit,
@@ -271,6 +275,18 @@ export function CoexistenceEndSheet({
                   onValue={(end) => onChange({ ...draft, end })}
                 />
               </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <div className="choice-label">
+                {choiceIcon(Diamond)}
+                <span>节点</span>
+              </div>
+              <CoexistenceNodesEditor
+                range={{ date: draft.date, start: draft.start, end: draft.end }}
+                nodes={draft.nodes}
+                onChange={onNodes}
+              />
             </div>
 
             <OwnerChoices

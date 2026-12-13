@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  coexistenceItemFromDraft,
   draftFromCoexistenceFields,
   previewCoexistenceDraft,
   validateCoexistenceItemDraft,
@@ -65,6 +66,35 @@ describe("validateCoexistenceItemDraft", () => {
     expect(
       validateCoexistenceItemDraft(draft({ start: "10:21", end: "10:21" })),
     ).toBe("结束时间不能与开始时间相同");
+  });
+
+  it("截断点跟着预填写进日程，内容空着也可以", () => {
+    const nodes = { cuts: ["09:10"], texts: ["", ""] };
+    const now = new Date("2026-12-13T10:21:00.000Z");
+    const preview = previewCoexistenceDraft(
+      {
+        id: "c1",
+        startedAt: "2026-12-13T08:40:00.000Z",
+        pauses: [],
+        coexistenceNodes: nodes,
+      },
+      now,
+    );
+    expect(preview.draft.nodes).toEqual(nodes);
+    expect(validateCoexistenceItemDraft(preview.draft)).toBeNull();
+    expect(coexistenceItemFromDraft(preview.draft).coexistenceNodes).toEqual(nodes);
+  });
+
+  it("截断点落在结束上时不能填入", () => {
+    expect(
+      validateCoexistenceItemDraft(
+        draft({ nodes: { cuts: ["10:21"], texts: ["", ""] } }),
+      ),
+    ).toMatch(/10:21/);
+  });
+
+  it("没有节点时不带这个字段", () => {
+    expect(coexistenceItemFromDraft(draft())).not.toHaveProperty("coexistenceNodes");
   });
 
   it("空标题、空日期、坏时间沿用日程表单的提示", () => {

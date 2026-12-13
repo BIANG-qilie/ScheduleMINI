@@ -1,0 +1,410 @@
+import { useState } from "react";
+import { Diamond } from "lucide-react";
+import { choiceIcon } from "@/components/choice-icons";
+import {
+  addSuggestedCut,
+  assessNodes,
+  boundsOf,
+  formatNodeMinutes,
+  moveCut,
+  removeCut,
+  segmentColor,
+  setSegmentText,
+  type CoexistenceNodes,
+  type NodeRange,
+  type NodeSegment,
+} from "@/lib/coexistence-nodes";
+import { cn } from "@/lib/utils";
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+type LaidSegment = NodeSegment & { left: number; width: number; color: string; light: boolean };
+
+function laySegments(segments: NodeSegment[]): LaidSegment[] {
+  if (segments.length === 0) return [];
+  const start = segments[0].startMs;
+  const end = segments[segments.length - 1].endMs;
+  const span = Math.max(1, end - start);
+  return segments.map((segment, index) => ({
+    ...segment,
+    left: ((segment.startMs - start) / span) * 100,
+    width: Math.max(0, ((segment.endMs - segment.startMs) / span) * 100),
+    color: segmentColor(index, segments.length),
+    light: index === segments.length - 1,
+  }));
+}
+
+function axisSummary(start: string, end: string, segments: { text: string }[]) {
+  const names = segments.map((segment) => segment.text.trim()).filter(Boolean);
+  const span = `${start} 到 ${end}`;
+  return names.length > 0 ? `${span}，${names.join("、")}` : span;
+}
+
+export function NodeAxis({
+  startLabel,
+  endLabel,
+  endIsNow = false,
+  segments,
+  selectedCut = null,
+  selectedSegment = null,
+  onSelectCut,
+  onSelectSegment,
+  showText = false,
+}: {
+  startLabel: string;
+  endLabel: string;
+  endIsNow?: boolean;
+  segments: NodeSegment[];
+  selectedCut?: number | null;
+  selectedSegment?: number | null;
+  onSelectCut?: (index: number) => void;
+  onSelectSegment?: (index: number) => void;
+  showText?: boolean;
+}) {
+  const laid = laySegments(segments);
+  if (laid.length === 0) return null;
+  const cuts = laid.slice(0, -1).map((segment, index) => ({
+    label: segment.end,
+    left: segment.left + segment.width,
+    index,
+  }));
+  return (
+    <div className="coex-axis" role="group" aria-label={axisSummary(startLabel, endLabel, laid)}>
+      <div className="coex-axis-labels">
+        <span className="coex-axis-label is-start font-mono tabular">{startLabel}</span>
+        {cuts.map((cut) => (
+          <span
+            key={cut.label + cut.index}
+            className="coex-axis-label is-cut font-mono tabular"
+            style={{ left: `${cut.left}%` }}
+          >
+            {cut.label}
+          </span>
+        ))}
+        <span
+          className={cn(
+            "coex-axis-label is-end font-mono tabular",
+            endIsNow && "is-now",
+          )}
+        >
+          {endLabel}
+        </span>
+      </div>
+      <div className="coex-axis-track">
+        {laid.map((segment, index) => {
+          const className = cn(
+            "coex-axis-seg",
+            index === 0 && "is-first",
+            index === laid.length - 1 && "is-last",
+            selectedSegment === index && "is-selected",
+            segment.light && "is-light",
+          );
+          const style = {
+            left: `${segment.left}%`,
+            width: `${segment.width}%`,
+            background: segment.color,
+          };
+          const text = showText ? segment.text.trim() : "";
+          if (onSelectSegment) {
+            return (
+              <button
+                key={`${segment.start}-${segment.end}-${index}`}
+                type="button"
+                className={className}
+                style={style}
+                aria-pressed={selectedSegment === index}
+                aria-label={`${segment.start}–${segment.end}${text ? ` ${text}` : ""} ${formatNodeMinutes(segment.minutes)}`}
+                onClick={() => onSelectSegment(index)}
+              >
+                {text ? <span>{text}</span> : null}
+              </button>
+            );
+          }
+          return (
+            <div
+              key={`${segment.start}-${segment.end}-${index}`}
+              className={className}
+              style={style}
+            >
+              {text ? <span>{text}</span> : null}
+            </div>
+          );
+        })}
+        <span className="coex-axis-dot is-start" aria-hidden />
+        {cuts.map((cut) =>
+          onSelectCut ? (
+            <button
+              key={`cut-${cut.index}`}
+              type="button"
+              className="coex-axis-cut"
+              style={{ left: `${cut.left}%` }}
+              aria-label={`截断点 ${cut.label}`}
+              aria-pressed={selectedCut === cut.index}
+              onClick={() => onSelectCut(cut.index)}
+            >
+              <i />
+            </button>
+          ) : (
+            <span
+              key={`cut-${cut.index}`}
+              className="coex-axis-cut"
+              style={{ left: `${cut.left}%` }}
+              aria-hidden
+            >
+              <i />
+            </span>
+          ),
+        )}
+        <span className={cn("coex-axis-dot is-end", endIsNow && "is-now")} aria-hidden />
+      </div>
+    </div>
+  );
+}
+
+function NodesLabel() {
+  return (
+    <div className="choice-label">
+      {choiceIcon(Diamond)}
+      <span>节点</span>
+    </div>
+  );
+}
+
+export function CoexistenceNodesEditor({
+  range,
+  nodes,
+  onChange,
+}: {
+  range: NodeRange;
+  nodes?: CoexistenceNodes;
+  onChange: (nodes: CoexistenceNodes | undefined) => void;
+}) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const assessed = assessNodes(range, nodes);
+  const message =
+    notice ??
+    (nodes && nodes.cuts.length > 0 && !assessed.ok ? assessed.message : null);
+  const bounds = boundsOf(range);
+
+  const changeTime = (index: number, value: string) => {
+    if (!nodes || !value) return;
+    const result = moveCut(nodes, range, index, value);
+    if (!result.ok) {
+      setNotice(result.message);
+      return;
+    }
+    setNotice(null);
+    setSelected(result.nodes.cuts.indexOf(value));
+    onChange(result.nodes);
+  };
+
+  const dropCut = (index: number) => {
+    if (!nodes) return;
+    setNotice(null);
+    setSelected(null);
+    onChange(removeCut(nodes, index));
+  };
+
+  const addPoint = () => {
+    const result = addSuggestedCut(nodes, range);
+    if (!result.ok) {
+      setNotice(result.message);
+      return;
+    }
+    const added = result.nodes.cuts.find((cut) => !nodes?.cuts.includes(cut));
+    setNotice(null);
+    setSelected(added ? result.nodes.cuts.indexOf(added) : null);
+    onChange(result.nodes);
+  };
+
+  const selectedCut = selected != null ? nodes?.cuts[selected] : undefined;
+
+  return (
+    <div className="coex-node-box">
+      {assessed.ok ? (
+        <NodeAxis
+          startLabel={assessed.segments[0]?.start ?? range.start}
+          endLabel={assessed.segments[assessed.segments.length - 1]?.end ?? range.end}
+          segments={assessed.segments}
+          selectedCut={selected}
+          onSelectCut={setSelected}
+        />
+      ) : bounds ? (
+        <NodeAxis
+          startLabel={range.start}
+          endLabel={range.end}
+          segments={[
+            {
+              start: range.start,
+              end: range.end,
+              text: "",
+              minutes: 0,
+              startMs: bounds.startAt.getTime(),
+              endMs: bounds.endAt.getTime(),
+            },
+          ]}
+        />
+      ) : null}
+
+      {message ? (
+        <p role="alert" className="coex-node-alert">
+          {message}
+        </p>
+      ) : null}
+
+      {assessed.ok && selected != null && selectedCut ? (
+        <div className="coex-node-adjust">
+          <div className="relative min-w-0 flex-1">
+            <input
+              type="time"
+              step={60}
+              aria-label="截断点时间"
+              value={selectedCut}
+              className="coex-node-time"
+              onChange={(event) => changeTime(selected, event.target.value)}
+            />
+            <div className="pointer-events-none absolute inset-0 flex items-center px-3 font-mono text-sm tabular" aria-hidden>
+              {selectedCut}
+            </div>
+          </div>
+          <button type="button" className="coex-node-remove" onClick={() => dropCut(selected)}>
+            去掉
+          </button>
+        </div>
+      ) : null}
+
+      {assessed.ok ? (
+        <div className="coex-node-rows">
+          {assessed.segments.map((segment, index) => (
+            <div key={`${segment.start}-${segment.end}`} className="coex-node-row">
+              <span className="coex-node-dot" style={{ background: segmentColor(index, assessed.segments.length) }} />
+              <span className="coex-node-when font-mono tabular">
+                {segment.start}–{segment.end}
+              </span>
+              <input
+                aria-label={`${segment.start}–${segment.end}`}
+                className="coex-node-text"
+                value={segment.text}
+                maxLength={80}
+                onChange={(event) => onChange(setSegmentText(nodes, index, event.target.value))}
+              />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="coex-node-rows">
+          {(assessed.cuts.length > 0 ? assessed.cuts : (nodes?.cuts ?? []).map((at) => ({ at, status: "none" as const }))).map(
+            (cut, index) => (
+              <div key={`${cut.at}-${index}`} className="coex-node-row">
+                <span className="relative block">
+                  <input
+                    type="time"
+                    step={60}
+                    aria-label={`截断点时间 ${cut.at}`}
+                    value={TIME_RE.test(cut.at) ? cut.at : ""}
+                    className="coex-node-time"
+                    onChange={(event) => changeTime(index, event.target.value)}
+                  />
+                  <span className="coex-node-time-face font-mono tabular" aria-hidden>
+                    {cut.at}
+                  </span>
+                </span>
+                {cut.status === "inside" ? (
+                  <span className="coex-node-when font-mono tabular">{cut.at}</span>
+                ) : (
+                  <span className="coex-node-status">
+                    {cut.status === "edge-start"
+                      ? "落在开始上"
+                      : cut.status === "edge-end"
+                        ? "落在结束上"
+                        : cut.status === "duplicate"
+                          ? "重合"
+                          : cut.status === "many"
+                            ? "对上了不止一个时刻"
+                            : cut.status === "order"
+                              ? "顺序乱了"
+                              : "不在这段时间里"}
+                  </span>
+                )}
+                <button type="button" className="coex-node-remove" onClick={() => dropCut(index)}>
+                  去掉
+                </button>
+              </div>
+            ),
+          )}
+          {(nodes?.texts ?? []).map((text, index) => (
+            <input
+              key={`text-${index}`}
+              aria-label={`第 ${index + 1} 段`}
+              className="coex-node-text"
+              value={text}
+              maxLength={80}
+              onChange={(event) => onChange(setSegmentText(nodes, index, event.target.value))}
+            />
+          ))}
+        </div>
+      )}
+
+      <button type="button" className="coex-node-add" onClick={addPoint}>
+        <span className="coex-cut-plus" aria-hidden>
+          +
+        </span>
+        截断点
+      </button>
+    </div>
+  );
+}
+
+export function CoexistenceNodesReview({
+  range,
+  nodes,
+  onChange,
+}: {
+  range: NodeRange;
+  nodes?: CoexistenceNodes;
+  onChange?: (nodes: CoexistenceNodes | undefined) => void;
+}) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const assessed = assessNodes(range, nodes);
+  if (!nodes) return null;
+  if (!assessed.ok && onChange) {
+    return (
+      <div className="flex flex-col gap-2">
+        <NodesLabel />
+        <CoexistenceNodesEditor range={range} nodes={nodes} onChange={onChange} />
+      </div>
+    );
+  }
+  const segment = selected != null ? assessed.segments[selected] : undefined;
+  return (
+    <div className="flex flex-col gap-2">
+      <NodesLabel />
+      <div className="coex-node-box">
+        {segment ? (
+          <p className="coex-node-pop">
+            <span className="font-mono tabular">
+              {segment.start}–{segment.end}
+            </span>
+            {segment.text.trim() ? <strong>{segment.text.trim()}</strong> : null}
+            <span>{formatNodeMinutes(segment.minutes)}</span>
+          </p>
+        ) : null}
+        {assessed.ok ? (
+          <NodeAxis
+            startLabel={assessed.segments[0]?.start ?? range.start}
+            endLabel={assessed.segments[assessed.segments.length - 1]?.end ?? range.end}
+            segments={assessed.segments}
+            selectedSegment={selected}
+            showText
+            onSelectSegment={setSelected}
+          />
+        ) : (
+          <p role="alert" className="coex-node-alert">
+            {assessed.message}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
