@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { WidgetPage } from "@/pages/WidgetPage";
 import { resolveView } from "@/lib/windows";
+import { NearStartWatch } from "@/components/NearStartWatch";
 import { UpdatePrompt, useAutoUpdateCheck } from "@/components/UpdatePrompt";
 
 export default function App() {
@@ -24,6 +25,7 @@ function MainWindow() {
     <>
       <SettingsPage />
       <UpdatePrompt />
+      <NearStartWatch />
     </>
   );
 }
