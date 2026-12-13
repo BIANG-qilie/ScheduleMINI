@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { isTauriRuntime } from "@/lib/utils";
@@ -12,7 +12,15 @@ import {
   type WeeklyStory,
 } from "@/lib/weekly-report";
 import type { WeeklyReportCast } from "@/lib/weekly-report-room";
+import { dayLabel } from "@/lib/day-memory";
 import { FLIP_CLICK_MS, FLIP_RELEASE_MS, flipCommit } from "@/lib/weekly-report-flip";
+import {
+  photoGestureCommit,
+  reviewStep,
+  storyViews,
+  type ResolvedWeekPhoto,
+  type StoryView,
+} from "@/lib/weekly-report-photos";
 import { WeeklyLamps } from "@/components/WeeklyLamps";
 import "./weekly-report.css";
 
@@ -213,44 +221,92 @@ function wrapText(
   if (line) ctx.fillText(line, x, top);
 }
 
+const NO_PHOTOS: ResolvedWeekPhoto[] = [];
+
+function photoBlob(bytes: Uint8Array, type: string) {
+  const copy = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(copy).set(bytes);
+  return new Blob([copy], { type });
+}
+
+function PhotoSheet({ photo, src }: { photo: ResolvedWeekPhoto; src?: string }) {
+  return (
+    <figure className="report-page report-photo-page" data-photo-id={photo.id}>
+      {src ? <img className="report-photo" src={src} alt="" /> : null}
+      <figcaption className="report-photo-date">{dayLabel(photo.date)}</figcaption>
+    </figure>
+  );
+}
+
 export function WeeklyReportStory({
   story,
   cast,
   onClose,
+  photos = NO_PHOTOS,
 }: {
   story: WeeklyStory;
   cast: WeeklyReportCast;
   onClose: () => void;
+  photos?: readonly ResolvedWeekPhoto[];
 }) {
-  const pages = story.pages;
+  const views = useMemo(() => storyViews(story.pages, photos.length > 0), [story.pages, photos.length]);
   const [index, setIndex] = useState(0);
+  const [photoIndex, setPhotoIndex] = useState(0);
   const [turn, setTurn] = useState<{ from: number; to: number; angle: number } | null>(null);
   const [muted, setMuted] = useState(false);
+  const [srcById, setSrcById] = useState<Record<string, string>>({});
   const stageRef = useRef<HTMLDivElement>(null);
   const leafRef = useRef<HTMLDivElement>(null);
   const turnRef = useRef<{ from: number; to: number; angle: number } | null>(null);
-  const drag = useRef<{ x: number; y: number; pointer: number; from: number; active: boolean } | null>(null);
+  const photoIndexRef = useRef(0);
+  const drag = useRef<{
+    x: number;
+    y: number;
+    pointer: number;
+    from: number;
+    active: boolean;
+    held: { forward: boolean; distance: number } | null;
+  } | null>(null);
   const frame = useRef(0);
   const detachDrag = useRef<(() => void) | null>(null);
   const musicRef = useRef<WeeklyMusic | null>(null);
   const mutedRef = useRef(false);
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
+  photoIndexRef.current = photoIndex;
   const selfName = cast.selfName || "我";
   const partnerName = cast.partnerName || "对方";
-  const safeIndex = Math.min(index, Math.max(0, pages.length - 1));
-  const current = pages[safeIndex];
+  const safeIndex = Math.min(index, Math.max(0, views.length - 1));
+  const current = views[safeIndex];
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-      if (event.key === "ArrowDown" || event.key === "ArrowRight") go(safeIndex + 1);
-      if (event.key === "ArrowUp" || event.key === "ArrowLeft") go(safeIndex - 1);
+    const list = photosRef.current;
+    const created: string[] = [];
+    const next: Record<string, string> = {};
+    for (const photo of list) {
+      const url = URL.createObjectURL(photoBlob(photo.bytes, photo.mime));
+      created.push(url);
+      next[`${photo.date}/${photo.id}`] = url;
+    }
+    setSrcById(next);
+    return () => {
+      for (const url of created) URL.revokeObjectURL(url);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [photos]);
+
+  const land = (toIndex: number, fromIndex: number) => {
+    turnRef.current = null;
+    setIndex(toIndex);
+    if (views[toIndex]?.kind === "photos") {
+      const next = toIndex > fromIndex ? 0 : Math.max(0, photos.length - 1);
+      photoIndexRef.current = next;
+      setPhotoIndex(next);
+    }
+    setTurn(null);
+  };
 
   const go = (to: number) => {
-    if (to < 0 || to >= pages.length || to === safeIndex || turnRef.current) return;
+    if (to < 0 || to >= views.length || to === safeIndex || turnRef.current) return;
     const forward = to > safeIndex;
     const fromAngle = forward ? 180 : 0;
     const toAngle = forward ? 0 : 180;
@@ -266,12 +322,37 @@ export function WeeklyReportStory({
         frame.current = requestAnimationFrame(tick);
         return;
       }
-      turnRef.current = null;
-      setIndex(to);
-      setTurn(null);
+      land(to, safeIndex);
     };
     frame.current = requestAnimationFrame(tick);
   };
+
+  const moveReview = (from: number, direction: 1 | -1) => {
+    if (turnRef.current) return;
+    if (views[from]?.kind === "photos" && photos.length > 0) {
+      const moved = reviewStep({
+        direction,
+        photoIndex: photoIndexRef.current,
+        photoCount: photos.length,
+      });
+      if (moved.kind === "photo") {
+        photoIndexRef.current = moved.index;
+        setPhotoIndex(moved.index);
+        return;
+      }
+    }
+    go(from + direction);
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+      if (event.key === "ArrowDown" || event.key === "ArrowRight") moveReview(safeIndex, 1);
+      if (event.key === "ArrowUp" || event.key === "ArrowLeft") moveReview(safeIndex, -1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   useEffect(() => {
     const music = startWeeklyReportMusic(story.facts);
@@ -296,7 +377,7 @@ export function WeeklyReportStory({
     if ((event.target as HTMLElement).closest("button")) return;
     const pointer = event.pointerId;
     const stage = event.currentTarget;
-    drag.current = { x: event.clientX, y: event.clientY, pointer, from: safeIndex, active: false };
+    drag.current = { x: event.clientX, y: event.clientY, pointer, from: safeIndex, active: false, held: null };
     try {
       stage.setPointerCapture(pointer);
     } catch {
@@ -324,8 +405,22 @@ export function WeeklyReportStory({
       const vertical = Math.abs(dy) >= Math.abs(dx);
       const forward = vertical ? dy < 0 : dx < 0;
       const distance = vertical ? Math.abs(dy) : Math.abs(dx);
+      if (views[state.from]?.kind === "photos") {
+        const at = photoIndexRef.current;
+        const leaving = forward ? at >= photos.length - 1 : at <= 0;
+        if (!leaving) {
+          state.held = { forward, distance };
+          if (turnRef.current) {
+            turnRef.current = null;
+            setTurn(null);
+            if (leafRef.current) leafRef.current.style.transform = "";
+          }
+          return;
+        }
+        state.held = null;
+      }
       const to = forward ? state.from + 1 : state.from - 1;
-      if (to < 0 || to >= pages.length) {
+      if (to < 0 || to >= views.length) {
         if (turnRef.current) {
           turnRef.current = null;
           setTurn(null);
@@ -346,10 +441,24 @@ export function WeeklyReportStory({
       const state = drag.current;
       detach();
       drag.current = null;
-      const currentTurn = turnRef.current;
-      if (!state?.active || !currentTurn || currentTurn.from !== state.from) {
+      if (state?.held) {
+        const commit = state.active && photoGestureCommit(state.held.distance);
         turnRef.current = null;
         setTurn(null);
+        if (leafRef.current) leafRef.current.style.transform = "";
+        if (commit) moveReview(state.from, state.held.forward ? 1 : -1);
+        return;
+      }
+      const currentTurn = turnRef.current;
+      if (!state?.active || !currentTurn || currentTurn.from !== state.from) {
+        const clickPhoto = Boolean(state && !state.active && views[state.from]?.kind === "photos");
+        turnRef.current = null;
+        setTurn(null);
+        if (clickPhoto && state) {
+          const rect = stage.getBoundingClientRect();
+          const forward = ev.clientX >= rect.left + rect.width / 2;
+          moveReview(state.from, forward ? 1 : -1);
+        }
         return;
       }
       const forward = currentTurn.to > currentTurn.from;
@@ -368,9 +477,11 @@ export function WeeklyReportStory({
           frame.current = requestAnimationFrame(release);
           return;
         }
-        turnRef.current = null;
-        if (commitTo != null) setIndex(commitTo);
-        setTurn(null);
+        if (commitTo != null) land(commitTo, currentTurn.from);
+        else {
+          turnRef.current = null;
+          setTurn(null);
+        }
       };
       frame.current = requestAnimationFrame(release);
     };
@@ -389,9 +500,9 @@ export function WeeklyReportStory({
 
   if (!current) return null;
   const leafIsDestination = turn ? turn.to > turn.from : false;
-  const leafPage = turn ? pages[leafIsDestination ? turn.to : turn.from] : null;
-  const underPage = turn ? pages[leafIsDestination ? turn.from : turn.to] : null;
-  const share = pages.find((page) => page.id === "share") ?? current;
+  const leafView = turn ? views[leafIsDestination ? turn.to : turn.from] : null;
+  const underView = turn ? views[leafIsDestination ? turn.from : turn.to] : null;
+  const sharePage = story.pages.find((page) => page.id === "share") ?? story.pages[0];
 
   const sheetProps = {
     story,
@@ -400,9 +511,31 @@ export function WeeklyReportStory({
     selfColor: cast.selfColor,
     partnerColor: cast.partnerColor,
     onSave: () => {
-      void savePoster(share);
+      if (sharePage) void savePoster(sharePage);
     },
   };
+
+  const photoFor = (entering: boolean) => {
+    if (photos.length === 0) return null;
+    const at =
+      entering && turn
+        ? turn.to > turn.from
+          ? 0
+          : photos.length - 1
+        : Math.min(photoIndex, photos.length - 1);
+    return photos[at] ?? null;
+  };
+
+  const renderView = (view: StoryView, entering: boolean) => {
+    if (view.kind === "photos") {
+      const photo = photoFor(entering);
+      if (!photo) return null;
+      return <PhotoSheet photo={photo} src={srcById[`${photo.date}/${photo.id}`]} />;
+    }
+    return <StorySheet page={view.page} {...sheetProps} />;
+  };
+
+  const onShare = current.kind === "story" && current.page.id === "share";
 
   return (
     <div
@@ -434,12 +567,12 @@ export function WeeklyReportStory({
       </button>
       <div ref={stageRef} className="report-stage" onPointerDown={onPointerDown}>
         <div className={turn ? "report-rest report-rest-quiet" : "report-rest"}>
-          <StorySheet page={current} {...sheetProps} />
+          {renderView(current, false)}
         </div>
-        {turn && underPage && leafPage ? (
+        {turn && underView && leafView ? (
           <>
             <div className="report-under" data-report-sheet="under">
-              <StorySheet page={underPage} {...sheetProps} />
+              {renderView(underView, !leafIsDestination)}
             </div>
             <div className="report-tilt">
               <div
@@ -449,7 +582,7 @@ export function WeeklyReportStory({
                 style={{ transform: `rotateX(${turn.angle}deg)` }}
               >
                 <div className="report-face report-face-front">
-                  <StorySheet page={leafPage} {...sheetProps} />
+                  {renderView(leafView, leafIsDestination)}
                 </div>
                 <div className="report-face report-face-back" />
               </div>
@@ -457,12 +590,12 @@ export function WeeklyReportStory({
           </>
         ) : null}
       </div>
-      <div className={current.id === "share" ? "report-dots report-dots-ink" : "report-dots"}>
-        {pages.map((page, pageIndex) => (
+      <div className={onShare ? "report-dots report-dots-ink" : "report-dots"}>
+        {views.map((view, pageIndex) => (
           <button
-            key={page.id}
+            key={view.key}
             type="button"
-            aria-label={pageLabel(page.id)}
+            aria-label={view.kind === "photos" ? "照片" : pageLabel(view.page.id)}
             aria-current={pageIndex === safeIndex ? "true" : undefined}
             onClick={() => go(pageIndex)}
           />
