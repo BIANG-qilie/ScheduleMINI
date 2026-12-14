@@ -279,7 +279,6 @@ export function CoexistenceBar({ className, compact, timeline }: Props) {
           endLabel="现在"
           endIsNow
           segments={live.segments}
-          showText
         />
       ) : null}
       {showTimeline && live && !live.ok ? (

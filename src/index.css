@@ -2788,32 +2788,23 @@ button.coex-axis-cut.is-dragging {
   z-index: 4;
   cursor: grabbing;
 }
-.coex-axis-cut::before {
-  content: "";
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 50%;
-  border-left: 2px dashed #fff;
-  transform: translateX(-50%);
-}
 .coex-axis-cut i {
   position: absolute;
   top: 50%;
   left: 50%;
   box-sizing: border-box;
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
-  border: 2.5px solid #b8265c;
-  border-radius: 3px;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 1.5px solid #b8265c;
+  border-radius: 2px;
   background: #fff;
   transform: rotate(45deg);
 }
 .coex-axis-cut[aria-pressed="true"] i {
   border-color: #fff;
   background: #b8265c;
-  box-shadow: 0 0 0 2px #b8265c;
+  box-shadow: 0 0 0 1.5px #b8265c;
 }
 .coex-axis-dot {
   position: absolute;
@@ -2988,12 +2979,25 @@ button.coex-axis-cut.is-dragging {
   font-size: 12px;
 }
 .coex-node-remove {
+  display: grid;
+  width: 44px;
+  height: 44px;
   flex: none;
+  place-items: center;
   border: 0;
-  background: transparent;
-  color: #c4a0ae;
-  font-size: 13px;
+  border-radius: 16px;
+  background: #fff0f4;
+  color: #e2447a;
   cursor: pointer;
+}
+.phone-sheet button.coex-node-remove {
+  min-height: 0;
+  width: 44px;
+  height: 44px;
+}
+.coex-node-adjust .coex-node-time {
+  width: 100%;
+  height: 44px;
 }
 .coex-node-add {
   display: flex;

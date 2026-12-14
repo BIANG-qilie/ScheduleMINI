@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Diamond } from "lucide-react";
+import { Diamond, Trash2 } from "lucide-react";
 import { choiceIcon } from "@/components/choice-icons";
 import {
   addSuggestedCut,
@@ -244,7 +244,6 @@ export function NodeAxis({
   onSelectCut,
   onDragCut,
   onSelectSegment,
-  showText = false,
   homeDate,
 }: {
   startLabel: string;
@@ -256,7 +255,6 @@ export function NodeAxis({
   onSelectCut?: (index: number) => void;
   onDragCut?: (index: number, targetMs: number) => void;
   onSelectSegment?: (index: number) => void;
-  showText?: boolean;
   /** 起始日。这一天只写钟点，之后的日期写成「14日 01:47」。 */
   homeDate?: string;
 }) {
@@ -304,9 +302,7 @@ export function NodeAxis({
                 aria-pressed={selectedSegment === index}
                 aria-label={`${segmentLabel(segment)}${text ? ` ${text}` : ""} ${formatNodeMinutes(segment.minutes)}`}
                 onClick={() => onSelectSegment(index)}
-              >
-                {showText && text ? <span>{text}</span> : null}
-              </button>
+              />
             );
           }
           return (
@@ -314,9 +310,7 @@ export function NodeAxis({
               key={`${segment.start}-${segment.end}-${index}`}
               className={className}
               style={style}
-            >
-              {showText && text ? <span>{text}</span> : null}
-            </div>
+            />
           );
         })}
         <span className="coex-axis-dot is-start" aria-hidden />
@@ -347,6 +341,19 @@ export function NodeAxis({
         <span className={cn("coex-axis-dot is-end", endIsNow && "is-now")} aria-hidden />
       </div>
     </div>
+  );
+}
+
+function RemoveCutButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="coex-node-remove"
+      aria-label="去掉这个分割点"
+      onClick={onClick}
+    >
+      <Trash2 aria-hidden size={18} strokeWidth={2} />
+    </button>
   );
 }
 
@@ -476,9 +483,7 @@ export function CoexistenceNodesEditor({
               {selectedCut}
             </div>
           </div>
-          <button type="button" className="coex-node-remove" onClick={() => dropCut(selected)}>
-            去掉
-          </button>
+          <RemoveCutButton onClick={() => dropCut(selected)} />
         </div>
       ) : null}
 
@@ -535,9 +540,7 @@ export function CoexistenceNodesEditor({
                               : "不在这段时间里"}
                   </span>
                 )}
-                <button type="button" className="coex-node-remove" onClick={() => dropCut(index)}>
-                  去掉
-                </button>
+                <RemoveCutButton onClick={() => dropCut(index)} />
               </div>
             ),
           )}

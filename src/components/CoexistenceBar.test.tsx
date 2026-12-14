@@ -353,7 +353,9 @@ describe("共处节点", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "分割点 09:40" }));
-    await user.click(screen.getByRole("button", { name: "去掉" }));
+    const remove = screen.getByRole("button", { name: "去掉这个分割点" });
+    expect(remove.textContent).not.toMatch(/去掉/);
+    await user.click(remove);
     expect(useConfigStore.getState().config.coexistence.current?.coexistenceNodes).toEqual({
       cuts: ["09:10"],
       texts: ["散步", "吃饭 · 回家"],
@@ -408,7 +410,7 @@ describe("共处节点", () => {
     });
     expect((screen.getByLabelText("分割点时间") as HTMLInputElement).value).toBe("00:03");
     expect(screen.getByText("21:47–00:03")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "去掉" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "去掉这个分割点" })).toBeTruthy();
   });
 
   it("回看只能点某一段，分割点不能拖", () => {
