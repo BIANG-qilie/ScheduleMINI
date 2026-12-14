@@ -304,6 +304,31 @@ button.grid-card {
   color: var(--color-accent);
 }
 
+.week-node-block {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.week-node-diamond {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border: 1.5px solid #b8265c;
+  border-radius: 2px;
+  background: #fff;
+  pointer-events: none;
+  transform: rotate(45deg);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .grid-card {
     transition:

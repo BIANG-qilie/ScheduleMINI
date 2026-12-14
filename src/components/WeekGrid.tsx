@@ -70,6 +70,7 @@ import {
   type ReplayRect,
 } from "@/lib/replay-chip";
 import { shortCapsuleCardWidth, shortCapsuleShowsTime } from "@/lib/short-capsule";
+import { weekNodeLabel, weekNodeNames, weekNodeSlices, type WeekNodeSlice } from "@/lib/week-nodes";
 import { cn } from "@/lib/utils";
 
 const DAY_PX = 52;
@@ -169,6 +170,84 @@ function quietRail(hex: string) {
 
 function spineInk(hex: string) {
   return `color-mix(in oklab, ${hex} 40%, var(--color-ink-muted))`;
+}
+
+function nodeNameFits(heightPx: number, widthPx: number) {
+  return heightPx >= 34 && widthPx >= 56;
+}
+
+function nodeTimeFits(heightPx: number, widthPx: number) {
+  return heightPx >= 18 && widthPx >= 72;
+}
+
+function NodeFace({
+  slices,
+  height,
+  width,
+  dot,
+}: {
+  slices: WeekNodeSlice[];
+  height: number;
+  width: number;
+  dot: string;
+}) {
+  return (
+    <>
+      {slices.map((slice, index) => {
+        const px = (slice.height / 100) * height;
+        const name = nodeNameFits(px, width) ? slice.name : "";
+        const time = nodeTimeFits(px, width) ? slice.rangeLabel : "";
+        return (
+          <div
+            key={slice.key}
+            data-node-seg=""
+            className="absolute inset-x-0 overflow-hidden"
+            style={{
+              top: `${slice.top}%`,
+              height: `${slice.height}%`,
+              background: slice.color,
+              color: slice.light ? "#fff" : "var(--color-ink)",
+              borderTop: index > 0 ? "1.5px solid rgba(255,255,255,0.92)" : undefined,
+            }}
+          >
+            {index > 0 ? <span className="week-node-diamond" data-node-diamond="" aria-hidden /> : null}
+            {index === 0 ? (
+              <span
+                data-node-owner=""
+                className="absolute left-2 top-2 h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: dot }}
+              />
+            ) : null}
+            {name || time ? (
+              <div
+                className={cn(
+                  "pointer-events-none flex h-full max-h-full flex-col justify-center overflow-hidden px-2.5",
+                  index === 0 ? "pl-5" : "pl-4",
+                )}
+              >
+                {name ? (
+                  <p data-node-name="" className="truncate text-[12.5px] font-medium leading-none">
+                    {name}
+                  </p>
+                ) : null}
+                {time ? (
+                  <p
+                    data-node-time=""
+                    className="mt-1 truncate font-mono text-[10px] leading-none tabular-nums"
+                    style={{
+                      color: slice.light ? "rgba(255,255,255,0.88)" : "var(--color-ink-muted)",
+                    }}
+                  >
+                    {time}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 export function WeekGrid({
@@ -621,6 +700,51 @@ export function WeekGrid({
                     const title = itemDisplayTitle(item);
                     const label = head ? title : `续 ${title}`;
                     const labelTop = !dayLayout && !head && top < 4 ? 10 : 0;
+                    const nodeSlices = weekNodeSlices({
+                      item,
+                      dateKey: col.dateKey,
+                      gridStartHour,
+                      startMin,
+                      endMin: entry.endMin,
+                    });
+                    if (nodeSlices) {
+                      const nodeWidth = Math.max(
+                        0,
+                        (laneWidth > 0 ? laneWidth : dayLayout ? 320 : 0) - 12 - replayInset,
+                      );
+                      nodes.push(
+                        <div
+                          key={`band-${item.id}-${col.dateKey}-${startMin}`}
+                          data-block="band"
+                          data-item-id={item.id}
+                          className="pointer-events-none absolute inset-x-0"
+                          style={{ top, height }}
+                        >
+                          <button
+                            type="button"
+                            data-node-block=""
+                            data-item-id={item.id}
+                            title={weekNodeLabel(nodeSlices)}
+                            aria-label={weekNodeLabel(nodeSlices)}
+                            className={cn(
+                              "week-node-block pointer-events-auto absolute z-[1] overflow-hidden rounded-lg",
+                              selectedIds?.has(item.id) &&
+                                "ring-2 ring-[var(--color-ink)] ring-offset-1",
+                            )}
+                            style={{ top: 2, bottom: 2, left: 8 + replayInset, right: 4 }}
+                            {...bindItem(item)}
+                          >
+                            <NodeFace
+                              slices={nodeSlices}
+                              height={Math.max(0, height - 4)}
+                              width={nodeWidth}
+                              dot={color}
+                            />
+                          </button>
+                        </div>,
+                      );
+                      continue;
+                    }
                     nodes.push(
                       <div
                         key={`band-${item.id}-${col.dateKey}-${startMin}`}
@@ -720,6 +844,49 @@ export function WeekGrid({
                         itemDisplayTitle(item),
                         timeLabel,
                       );
+                    const nodeSlices = weekNodeSlices({
+                      item,
+                      dateKey: col.dateKey,
+                      gridStartHour,
+                      startMin,
+                      endMin: entry.endMin,
+                    });
+                    if (nodeSlices) {
+                      const nodeWidth = Math.max(0, share - reserveLeft - 16);
+                      nodes.push(
+                        <button
+                          key={`${item.id}-${col.dateKey}-${startMin}`}
+                          type="button"
+                          data-block="card"
+                          data-node-block=""
+                          data-item-id={item.id}
+                          title={weekNodeLabel(nodeSlices)}
+                          aria-label={weekNodeLabel(nodeSlices)}
+                          className={cn(
+                            "week-node-block absolute block overflow-hidden rounded-lg border text-left hover:z-30",
+                            capsuleDashClass(once || courseSwap),
+                            selectedIds?.has(item.id) &&
+                              "ring-2 ring-[var(--color-ink)] ring-offset-1",
+                          )}
+                          style={{
+                            top,
+                            height,
+                            ...slotFrame(slot, 0, reserveLeft),
+                            zIndex: 10 + slot.column,
+                            borderColor: "var(--color-line)",
+                          }}
+                          {...bindItem(item)}
+                        >
+                          <NodeFace
+                            slices={nodeSlices}
+                            height={height}
+                            width={nodeWidth}
+                            dot={color}
+                          />
+                        </button>,
+                      );
+                      continue;
+                    }
                     nodes.push(
                       <button
                         key={`${item.id}-${col.dateKey}-${startMin}`}
@@ -1428,7 +1595,18 @@ export function WeekGrid({
                       />
                     </span>
                     <span className="min-w-0 truncate text-[13px] font-medium leading-snug">
-                      {itemDisplayTitle(entry.item)}
+                      {(() => {
+                        const slices = weekNodeSlices({
+                          item: entry.item,
+                          dateKey: menu.dateKey,
+                          gridStartHour,
+                          startMin: entry.startMin,
+                          endMin: entry.endMin,
+                        });
+                        return slices
+                          ? weekNodeNames(slices)
+                          : itemDisplayTitle(entry.item);
+                      })()}
                     </span>
                     <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--color-ink-muted)]">
                       {entry.time}
