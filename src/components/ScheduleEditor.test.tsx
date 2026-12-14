@@ -102,7 +102,9 @@ describe("共处节点回看", () => {
       />,
     );
     expect(screen.getByText("节点")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "17:10–18:00 吃饭 50 分钟" }));
+    const segment = screen.getByRole("button", { name: "17:10–18:00 吃饭 50 分钟" });
+    expect(segment.textContent).not.toContain("吃饭");
+    await user.click(segment);
     const pop = document.querySelector(".coex-node-pop");
     expect(pop?.textContent).toContain("17:10–18:00");
     expect(pop?.textContent).toContain("吃饭");

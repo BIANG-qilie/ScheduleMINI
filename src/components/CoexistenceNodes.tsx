@@ -293,7 +293,7 @@ export function NodeAxis({
             width: `${segment.width}%`,
             background: segment.color,
           };
-          const text = showText ? segment.text.trim() : "";
+          const text = segment.text.trim();
           if (onSelectSegment) {
             return (
               <button
@@ -305,7 +305,7 @@ export function NodeAxis({
                 aria-label={`${segmentLabel(segment)}${text ? ` ${text}` : ""} ${formatNodeMinutes(segment.minutes)}`}
                 onClick={() => onSelectSegment(index)}
               >
-                {text ? <span>{text}</span> : null}
+                {showText && text ? <span>{text}</span> : null}
               </button>
             );
           }
@@ -315,7 +315,7 @@ export function NodeAxis({
               className={className}
               style={style}
             >
-              {text ? <span>{text}</span> : null}
+              {showText && text ? <span>{text}</span> : null}
             </div>
           );
         })}
@@ -605,7 +605,6 @@ export function CoexistenceNodesReview({
             homeDate={range.date}
             segments={assessed.segments}
             selectedSegment={selected}
-            showText
             onSelectSegment={setSelected}
           />
         ) : (

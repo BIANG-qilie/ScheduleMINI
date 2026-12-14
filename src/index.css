@@ -1045,6 +1045,14 @@ button.grid-card {
 .phone-sheet button {
   min-height: 40px;
 }
+.phone-sheet button.coex-axis-seg {
+  min-height: 0;
+  height: 22px;
+}
+.phone-sheet button.coex-axis-cut {
+  min-height: 0;
+  height: 32px;
+}
 .phone-sheet [role="switch"] {
   min-height: 0;
 }
