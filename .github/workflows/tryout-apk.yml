@@ -2,17 +2,17 @@ name: Try-out APK
 
 # 只把发布签名的 APK 作为工作流产物传出来。不创建 Release，不上传 Release，
 # 不打 tag，不写 Sealos / latest.json / android-latest.json。
-# 这条分支上的 push 会自动构建。没有 checkout_ref 时检出试用提交 f58dbe0。
+# 这条分支上的 push 会自动构建。没有 checkout_ref 时检出图标宫格提交 d3d9cc0。
 on:
   push:
     branches:
-      - cursor/tryout-near-nodes-b1e5
+      - cursor/tryout-apk-038-6673
   workflow_dispatch:
     inputs:
       checkout_ref:
-        description: 要构建的 commit 或分支。不填则用试用提交 f58dbe0。不发布。
+        description: 要构建的 commit 或分支。不填则用图标宫格提交 d3d9cc0。不发布。
         required: false
-        default: f58dbe0e64a84545be3f86bbd79b536a8d6d5e24
+        default: d3d9cc06950a82f84f8f31f20737185c415201fe
         type: string
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.checkout_ref || 'f58dbe0e64a84545be3f86bbd79b536a8d6d5e24' }}
+          ref: ${{ github.event.inputs.checkout_ref || 'd3d9cc06950a82f84f8f31f20737185c415201fe' }}
           fetch-depth: 0
 
       - name: Record source
@@ -97,8 +97,8 @@ jobs:
 
       - name: Verify APK
         env:
-          EXPECT_VERSION_CODE: "2033"
-          EXPECT_VERSION_NAME: "0.3.9"
+          EXPECT_VERSION_CODE: "2032"
+          EXPECT_VERSION_NAME: "0.3.8"
         run: |
           set -euo pipefail
           APK=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
@@ -119,13 +119,13 @@ jobs:
             exit 1
           fi
           curl -fsSL -o /tmp/prod.apk \
-            "https://github.com/BIANG-qilie/ScheduleMINI/releases/download/v0.3.9/ScheduleMINI-0.3.9-universal.apk"
+            "https://github.com/BIANG-qilie/ScheduleMINI/releases/download/v0.3.8/ScheduleMINI-0.3.8-universal.apk"
           "$ANDROID_BUILD_TOOLS/apksigner" verify --print-certs /tmp/prod.apk | tee /tmp/prod-certs.txt
           try=$(sed -n "s/^Signer #1 certificate SHA-256 digest: //p" /tmp/certs.txt | head -1)
           prod=$(sed -n "s/^Signer #1 certificate SHA-256 digest: //p" /tmp/prod-certs.txt | head -1)
           test -n "$try"
           test "$try" = "$prod"
-          echo "signer matches v0.3.9 production APK"
+          echo "signer matches v0.3.8 production APK"
           OUT="ScheduleMINI-${EXPECT_VERSION_NAME}-tryout-${{ steps.src.outputs.short }}.apk"
           cp "$APK" "$OUT"
           echo "apk=$OUT" >> "$GITHUB_OUTPUT"
