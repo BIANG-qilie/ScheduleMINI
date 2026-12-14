@@ -71,6 +71,40 @@ function formatDay(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+export function axisDay(ms: number) {
+  return formatDay(new Date(ms));
+}
+
+/** 和周视图下半段一样：仍在起始日只写钟点，过了午夜写成「14日 01:47」。 */
+export function formatAxisClock(ms: number, homeDate: string) {
+  const at = new Date(ms);
+  const clock = clockOf(at);
+  if (formatDay(at) === homeDate) return clock;
+  return `${at.getDate()}日 ${clock}`;
+}
+
+const AXIS_LABEL_GAP = 8;
+
+/** 开始和结束始终留下。会叠上相邻时间的分割点不画。 */
+export function hiddenAxisCuts(
+  cuts: { index: number; left: number; right: number }[],
+  start: { left: number; right: number },
+  end: { left: number; right: number },
+  gap = AXIS_LABEL_GAP,
+) {
+  const crowded = (
+    a: { left: number; right: number },
+    b: { left: number; right: number },
+  ) => a.left < b.right + gap && b.left < a.right + gap;
+  const hidden: number[] = [];
+  let previous = start;
+  for (const cut of [...cuts].sort((a, b) => a.left - b.left)) {
+    if (crowded(cut, previous) || crowded(cut, end)) hidden.push(cut.index);
+    else previous = cut;
+  }
+  return hidden;
+}
+
 function addDays(dateKey: string, days: number) {
   const [year, month, day] = dateKey.split("-").map(Number);
   const date = new Date(year, month - 1, day, 12, 0, 0, 0);

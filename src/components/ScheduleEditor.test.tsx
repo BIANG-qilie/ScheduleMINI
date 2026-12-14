@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { NodeAxis } from "@/components/CoexistenceNodes";
 import { ScheduleEditor, type Draft } from "@/components/ScheduleEditor";
 import {
   DEFAULT_WORK_KIND,
@@ -106,6 +107,89 @@ describe("共处节点回看", () => {
     expect(pop?.textContent).toContain("17:10–18:00");
     expect(pop?.textContent).toContain("吃饭");
     expect(pop?.textContent).toContain("50 分钟");
+  });
+
+  it("跨日轴标出日期，点中一段时上方仍是这一段的起止", async () => {
+    const user = userEvent.setup();
+    render(
+      <Editor
+        couple={defaultCouple()}
+        initial={{
+          recurrence: "once",
+          date: "2026-12-13",
+          endDate: "2026-12-14",
+          start: "21:23",
+          end: "15:04",
+          title: "共处",
+          coexistenceNodes: {
+            cuts: ["23:28", "01:47"],
+            texts: ["", "", ""],
+          },
+        }}
+      />,
+    );
+    expect(document.querySelector(".coex-axis-label.is-start")?.textContent).toBe("21:23");
+    expect(document.querySelector(".coex-axis-label.is-end")?.textContent).toBe("14日 15:04");
+    expect(screen.getByText("14日 01:47")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /14日 01:47–14日 15:04/ }));
+    expect(document.querySelector(".coex-node-pop")?.textContent).toContain("14日 01:47–14日 15:04");
+  });
+
+  it("靠近开始的分割点时间不画在轴上", () => {
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (!this.classList.contains("coex-axis-label")) return original.call(this);
+      const rowWidth = 280;
+      const text = (this.textContent ?? "").trim();
+      const width = text.includes("日") ? 86 : 42;
+      let center = width / 2;
+      if (this.classList.contains("is-end")) center = rowWidth - width / 2;
+      else if (this.classList.contains("is-cut")) {
+        center = (Number.parseFloat(this.style.left) / 100) * rowWidth;
+      }
+      return new DOMRect(center - width / 2, 0, width, 16);
+    };
+    try {
+      render(
+        <NodeAxis
+          startLabel="21:23"
+          endLabel="15:04"
+          homeDate="2026-12-13"
+          segments={[
+            {
+              start: "21:23",
+              end: "23:28",
+              text: "",
+              minutes: 125,
+              startMs: new Date(2026, 11, 13, 21, 23).getTime(),
+              endMs: new Date(2026, 11, 13, 23, 28).getTime(),
+            },
+            {
+              start: "23:28",
+              end: "01:47",
+              text: "",
+              minutes: 139,
+              startMs: new Date(2026, 11, 13, 23, 28).getTime(),
+              endMs: new Date(2026, 11, 14, 1, 47).getTime(),
+            },
+            {
+              start: "01:47",
+              end: "15:04",
+              text: "",
+              minutes: 797,
+              startMs: new Date(2026, 11, 14, 1, 47).getTime(),
+              endMs: new Date(2026, 11, 14, 15, 4).getTime(),
+            },
+          ]}
+        />,
+      );
+      expect(screen.getByText("21:23").classList.contains("is-hidden")).toBe(false);
+      expect(screen.getByText("14日 15:04").classList.contains("is-hidden")).toBe(false);
+      expect(screen.getByText("23:28").classList.contains("is-hidden")).toBe(true);
+      expect(screen.getByText("14日 01:47").classList.contains("is-hidden")).toBe(true);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = original;
+    }
   });
 
   it("没有节点时不出现这一栏", () => {

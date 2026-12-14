@@ -12,6 +12,8 @@ import {
   describeLive,
   assessNodes,
   dragCutTo,
+  formatAxisClock,
+  hiddenAxisCuts,
   moveCut,
   normalizeCoexistenceNodes,
   removeCut,
@@ -224,6 +226,60 @@ describe("拖动分割点", () => {
       if (!result.ok) continue;
       expect(result.nodes.texts).toEqual(["散步", "吃饭", "回家"]);
     }
+  });
+});
+
+describe("轴上的时间", () => {
+  const home = "2026-12-13";
+  const at = (day: number, hour: number, minute: number) =>
+    new Date(2026, 11, day, hour, minute).getTime();
+
+  it("午夜之后写成日期加钟点，和周视图的 14日 00:00 同一类", () => {
+    expect(formatAxisClock(at(13, 21, 23), home)).toBe("21:23");
+    expect(formatAxisClock(at(13, 23, 28), home)).toBe("23:28");
+    expect(formatAxisClock(at(14, 1, 47), home)).toBe("14日 01:47");
+    expect(formatAxisClock(at(14, 15, 4), home)).toBe("14日 15:04");
+  });
+
+  it("开始已经在下一天时，也写它实际的日期", () => {
+    expect(formatAxisClock(at(14, 1, 47), home)).toBe("14日 01:47");
+    expect(formatAxisClock(at(14, 15, 4), home)).toBe("14日 15:04");
+  });
+});
+
+describe("轴上挤在一起的分割点", () => {
+  const start = { left: 0, right: 42 };
+  const end = { left: 196, right: 280 };
+
+  it("会叠上开始或结束的不画，离得开的留下", () => {
+    const hidden = hiddenAxisCuts(
+      [
+        { index: 0, left: 12, right: 54 },
+        { index: 1, left: 70, right: 112 },
+      ],
+      start,
+      end,
+    );
+    expect(hidden).toEqual([0]);
+  });
+
+  it("带日期的字更宽，原来放得下的钟点也会被收起", () => {
+    const narrow = hiddenAxisCuts([{ index: 0, left: 52, right: 94 }], start, end);
+    const wide = hiddenAxisCuts([{ index: 0, left: 20, right: 106 }], start, end);
+    expect(narrow).toEqual([]);
+    expect(wide).toEqual([0]);
+  });
+
+  it("前一个收起后，后面不叠的仍画出来", () => {
+    const hidden = hiddenAxisCuts(
+      [
+        { index: 0, left: 12, right: 54 },
+        { index: 1, left: 120, right: 162 },
+      ],
+      start,
+      end,
+    );
+    expect(hidden).toEqual([0]);
   });
 });
 

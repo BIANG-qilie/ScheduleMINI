@@ -1,12 +1,15 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Diamond } from "lucide-react";
 import { choiceIcon } from "@/components/choice-icons";
 import {
   addSuggestedCut,
   assessNodes,
+  axisDay,
   boundsOf,
   dragCutTo,
+  formatAxisClock,
   formatNodeMinutes,
+  hiddenAxisCuts,
   moveCut,
   removeCut,
   segmentColor,
@@ -152,8 +155,87 @@ function axisSummary(start: string, end: string, segments: { text: string }[]) {
   return names.length > 0 ? `${span}，${names.join("、")}` : span;
 }
 
+function AxisLabels({
+  startText,
+  endText,
+  endIsNow,
+  cuts,
+}: {
+  startText: string;
+  endText: string;
+  endIsNow: boolean;
+  cuts: { index: number; left: number; text: string }[];
+}) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState<number[]>([]);
+  const signature = `${startText}|${endText}|${cuts.map((cut) => `${cut.index}:${cut.left}:${cut.text}`).join(",")}`;
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const measure = () => {
+      const startEl = row.querySelector<HTMLElement>("[data-axis='start']");
+      const endEl = row.querySelector<HTMLElement>("[data-axis='end']");
+      if (!startEl || !endEl) return;
+      const startRect = startEl.getBoundingClientRect();
+      const endRect = endEl.getBoundingClientRect();
+      if (startRect.width === 0 && endRect.width === 0) return;
+      const boxes = [...row.querySelectorAll<HTMLElement>("[data-axis='cut']")].map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { index: Number(el.dataset.index), left: rect.left, right: rect.right };
+      });
+      const next = hiddenAxisCuts(
+        boxes,
+        { left: startRect.left, right: startRect.right },
+        { left: endRect.left, right: endRect.right },
+      );
+      setHidden((prev) =>
+        prev.length === next.length && prev.every((index, cursor) => index === next[cursor])
+          ? prev
+          : next,
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [signature]);
+
+  return (
+    <div ref={rowRef} className="coex-axis-labels">
+      <span data-axis="start" className="coex-axis-label is-start font-mono tabular">
+        {startText}
+      </span>
+      {cuts.map((cut) => (
+        <span
+          key={`${cut.index}-${cut.text}`}
+          data-axis="cut"
+          data-index={cut.index}
+          className={cn(
+            "coex-axis-label is-cut font-mono tabular",
+            hidden.includes(cut.index) && "is-hidden",
+          )}
+          style={{ left: `${cut.left}%` }}
+          aria-hidden={hidden.includes(cut.index) || undefined}
+        >
+          {cut.text}
+        </span>
+      ))}
+      <span
+        data-axis="end"
+        className={cn(
+          "coex-axis-label is-end font-mono tabular",
+          endIsNow && "is-now",
+        )}
+      >
+        {endText}
+      </span>
+    </div>
+  );
+}
+
 export function NodeAxis({
-  startLabel,
   endLabel,
   endIsNow = false,
   segments,
@@ -163,6 +245,7 @@ export function NodeAxis({
   onDragCut,
   onSelectSegment,
   showText = false,
+  homeDate,
 }: {
   startLabel: string;
   endLabel: string;
@@ -174,38 +257,28 @@ export function NodeAxis({
   onDragCut?: (index: number, targetMs: number) => void;
   onSelectSegment?: (index: number) => void;
   showText?: boolean;
+  /** 起始日。这一天只写钟点，之后的日期写成「14日 01:47」。 */
+  homeDate?: string;
 }) {
   const laid = laySegments(segments);
   if (laid.length === 0) return null;
+  const startMs = laid[0].startMs;
+  const endMs = laid[laid.length - 1].endMs;
+  const home = homeDate ?? axisDay(startMs);
+  const clock = (ms: number) => formatAxisClock(ms, home);
+  const startText = clock(startMs);
+  const endText = endIsNow ? endLabel : clock(endMs);
   const cuts = laid.slice(0, -1).map((segment, index) => ({
-    label: segment.end,
+    label: clock(segment.endMs),
+    text: clock(segment.endMs),
     left: segment.left + segment.width,
     index,
   }));
-  const startMs = laid[0].startMs;
-  const endMs = laid[laid.length - 1].endMs;
+  const segmentLabel = (segment: (typeof laid)[number]) =>
+    `${clock(segment.startMs)}–${clock(segment.endMs)}`;
   return (
-    <div className="coex-axis" role="group" aria-label={axisSummary(startLabel, endLabel, laid)}>
-      <div className="coex-axis-labels">
-        <span className="coex-axis-label is-start font-mono tabular">{startLabel}</span>
-        {cuts.map((cut) => (
-          <span
-            key={cut.label + cut.index}
-            className="coex-axis-label is-cut font-mono tabular"
-            style={{ left: `${cut.left}%` }}
-          >
-            {cut.label}
-          </span>
-        ))}
-        <span
-          className={cn(
-            "coex-axis-label is-end font-mono tabular",
-            endIsNow && "is-now",
-          )}
-        >
-          {endLabel}
-        </span>
-      </div>
+    <div className="coex-axis" role="group" aria-label={axisSummary(startText, endText, laid)}>
+      <AxisLabels startText={startText} endText={endText} endIsNow={endIsNow} cuts={cuts} />
       <div className="coex-axis-track">
         {laid.map((segment, index) => {
           const className = cn(
@@ -229,7 +302,7 @@ export function NodeAxis({
                 className={className}
                 style={style}
                 aria-pressed={selectedSegment === index}
-                aria-label={`${segment.start}–${segment.end}${text ? ` ${text}` : ""} ${formatNodeMinutes(segment.minutes)}`}
+                aria-label={`${segmentLabel(segment)}${text ? ` ${text}` : ""} ${formatNodeMinutes(segment.minutes)}`}
                 onClick={() => onSelectSegment(index)}
               >
                 {text ? <span>{text}</span> : null}
@@ -358,6 +431,7 @@ export function CoexistenceNodesEditor({
         <NodeAxis
           startLabel={assessed.segments[0]?.start ?? range.start}
           endLabel={assessed.segments[assessed.segments.length - 1]?.end ?? range.end}
+          homeDate={range.date}
           segments={assessed.segments}
           selectedCut={selected}
           onSelectCut={setSelected}
@@ -367,6 +441,7 @@ export function CoexistenceNodesEditor({
         <NodeAxis
           startLabel={range.start}
           endLabel={range.end}
+          homeDate={range.date}
           segments={[
             {
               start: range.start,
@@ -517,7 +592,7 @@ export function CoexistenceNodesReview({
         {segment ? (
           <p className="coex-node-pop">
             <span className="font-mono tabular">
-              {segment.start}–{segment.end}
+              {formatAxisClock(segment.startMs, range.date)}–{formatAxisClock(segment.endMs, range.date)}
             </span>
             {segment.text.trim() ? <strong>{segment.text.trim()}</strong> : null}
             <span>{formatNodeMinutes(segment.minutes)}</span>
@@ -527,6 +602,7 @@ export function CoexistenceNodesReview({
           <NodeAxis
             startLabel={assessed.segments[0]?.start ?? range.start}
             endLabel={assessed.segments[assessed.segments.length - 1]?.end ?? range.end}
+            homeDate={range.date}
             segments={assessed.segments}
             selectedSegment={selected}
             showText

@@ -2681,8 +2681,16 @@ button.ledger-card {
   position: absolute;
   top: 0;
   font-size: 12px;
+  line-height: 18px;
   color: var(--color-ink-muted, #94697a);
   white-space: nowrap;
+}
+.coex-axis-label.is-start,
+.coex-axis-label.is-end {
+  z-index: 1;
+}
+.coex-axis-label.is-start {
+  left: 0;
 }
 .coex-axis-label.is-cut {
   color: #5c2433;
@@ -2691,6 +2699,9 @@ button.ledger-card {
 }
 .coex-axis-label.is-end {
   right: 0;
+}
+.coex-axis-label.is-hidden {
+  visibility: hidden;
 }
 .coex-axis-label.is-now {
   color: #b8265c;
