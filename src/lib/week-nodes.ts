@@ -45,6 +45,7 @@ export function weekNodeSlices(input: {
   const span = sliceEnd - sliceStart;
   if (!(span > 0)) return null;
   const slices: WeekNodeSlice[] = [];
+  const home = input.item.date || input.dateKey;
   assessed.segments.forEach((segment, index) => {
     const from = Math.max(segment.startMs, sliceStart);
     const to = Math.min(segment.endMs, sliceEnd);
@@ -56,7 +57,7 @@ export function weekNodeSlices(input: {
       color: segmentColor(index, assessed.segments.length),
       light: index === assessed.segments.length - 1,
       name: segment.text.trim(),
-      rangeLabel: `${formatAxisClock(segment.startMs, input.dateKey)}–${formatAxisClock(segment.endMs, input.dateKey)}`,
+      rangeLabel: `${formatAxisClock(segment.startMs, home)}–${formatAxisClock(segment.endMs, home)}`,
     });
   });
   return slices.length > 0 ? slices : null;

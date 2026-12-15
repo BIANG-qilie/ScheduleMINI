@@ -172,12 +172,16 @@ function spineInk(hex: string) {
   return `color-mix(in oklab, ${hex} 40%, var(--color-ink-muted))`;
 }
 
-function nodeNameFits(heightPx: number, widthPx: number) {
-  return heightPx >= 34 && widthPx >= 56;
-}
-
-function nodeTimeFits(heightPx: number, widthPx: number) {
-  return heightPx >= 18 && widthPx >= 72;
+/** 一行大约 15px。段名和时段一起大约 26px。再矮或再窄就只留颜色。 */
+function nodeCopy(slice: WeekNodeSlice, heightPx: number, widthPx: number) {
+  const canName = Boolean(slice.name) && widthPx >= 56 && heightPx >= 15;
+  const canTime = widthPx >= 72 && heightPx >= 15;
+  if (canName && canTime && heightPx >= 26) {
+    return { name: slice.name, time: slice.rangeLabel };
+  }
+  if (canName) return { name: slice.name, time: "" };
+  if (canTime) return { name: "", time: slice.rangeLabel };
+  return { name: "", time: "" };
 }
 
 function NodeFace({
@@ -193,59 +197,73 @@ function NodeFace({
 }) {
   return (
     <>
-      {slices.map((slice, index) => {
-        const px = (slice.height / 100) * height;
-        const name = nodeNameFits(px, width) ? slice.name : "";
-        const time = nodeTimeFits(px, width) ? slice.rangeLabel : "";
-        return (
-          <div
-            key={slice.key}
-            data-node-seg=""
-            className="absolute inset-x-0 overflow-hidden"
-            style={{
-              top: `${slice.top}%`,
-              height: `${slice.height}%`,
-              background: slice.color,
-              color: slice.light ? "#fff" : "var(--color-ink)",
-              borderTop: index > 0 ? "1.5px solid rgba(255,255,255,0.92)" : undefined,
-            }}
-          >
-            {index > 0 ? <span className="week-node-diamond" data-node-diamond="" aria-hidden /> : null}
-            {index === 0 ? (
-              <span
-                data-node-owner=""
-                className="absolute left-2 top-2 h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: dot }}
-              />
-            ) : null}
-            {name || time ? (
-              <div
-                className={cn(
-                  "pointer-events-none flex h-full max-h-full flex-col justify-center overflow-hidden px-2.5",
-                  index === 0 ? "pl-5" : "pl-4",
-                )}
-              >
-                {name ? (
-                  <p data-node-name="" className="truncate text-[12.5px] font-medium leading-none">
-                    {name}
-                  </p>
-                ) : null}
-                {time ? (
-                  <p
-                    data-node-time=""
-                    className="mt-1 truncate font-mono text-[10px] leading-none tabular-nums"
-                    style={{
-                      color: slice.light ? "rgba(255,255,255,0.88)" : "var(--color-ink-muted)",
-                    }}
-                  >
-                    {time}
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        );
-      })}
+      <div data-node-clip="" className="absolute inset-0 z-0 overflow-hidden rounded-lg">
+        {slices.map((slice, index) => {
+          const px = (slice.height / 100) * height;
+          const { name, time } = nodeCopy(slice, px, width);
+          return (
+            <div
+              key={slice.key}
+              data-node-seg=""
+              className="absolute inset-x-0 overflow-hidden"
+              style={{
+                top: `${slice.top}%`,
+                height: `${slice.height}%`,
+                background: slice.color,
+                color: slice.light ? "#fff" : "var(--color-ink)",
+                borderTop: index > 0 ? "1.5px solid rgba(255,255,255,0.92)" : undefined,
+              }}
+            >
+              {index === 0 ? (
+                <span
+                  data-node-owner=""
+                  className="absolute left-2 top-2 h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: dot }}
+                />
+              ) : null}
+              {name || time ? (
+                <div
+                  className={cn(
+                    "pointer-events-none flex h-full max-h-full flex-col justify-center overflow-hidden px-2.5",
+                    index === 0 ? "pl-5" : "pl-4",
+                  )}
+                >
+                  {name ? (
+                    <p data-node-name="" className="truncate text-[12.5px] font-medium leading-none">
+                      {name}
+                    </p>
+                  ) : null}
+                  {time ? (
+                    <p
+                      data-node-time=""
+                      className={cn(
+                        "truncate font-mono text-[10px] leading-none tabular-nums",
+                        name && "mt-0.5",
+                      )}
+                      style={{
+                        color: slice.light ? "rgba(255,255,255,0.88)" : "var(--color-ink-muted)",
+                      }}
+                    >
+                      {time}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      {slices.map((slice, index) =>
+        index > 0 ? (
+          <span
+            key={`cut-${slice.key}`}
+            className="week-node-diamond"
+            data-node-diamond=""
+            style={{ top: `${slice.top}%` }}
+            aria-hidden
+          />
+        ) : null,
+      )}
     </>
   );
 }
@@ -727,7 +745,7 @@ export function WeekGrid({
                             title={weekNodeLabel(nodeSlices)}
                             aria-label={weekNodeLabel(nodeSlices)}
                             className={cn(
-                              "week-node-block pointer-events-auto absolute z-[1] overflow-hidden rounded-lg",
+                              "week-node-block pointer-events-auto absolute z-[1] rounded-lg",
                               selectedIds?.has(item.id) &&
                                 "ring-2 ring-[var(--color-ink)] ring-offset-1",
                             )}
@@ -863,7 +881,7 @@ export function WeekGrid({
                           title={weekNodeLabel(nodeSlices)}
                           aria-label={weekNodeLabel(nodeSlices)}
                           className={cn(
-                            "week-node-block absolute block overflow-hidden rounded-lg border text-left hover:z-30",
+                            "week-node-block absolute block rounded-lg border text-left hover:z-30",
                             capsuleDashClass(once || courseSwap),
                             selectedIds?.has(item.id) &&
                               "ring-2 ring-[var(--color-ink)] ring-offset-1",

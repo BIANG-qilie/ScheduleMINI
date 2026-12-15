@@ -3,12 +3,14 @@ import {
   type Dispatch,
   type ReactNode,
   type SetStateAction,
+  useRef,
 } from "react";
 import {
   BookOpen,
   Calendar,
   CalendarPlus,
   Clock,
+  Diamond,
   Flag,
   MapPin,
   Pencil,
@@ -59,8 +61,8 @@ import {
   type ScheduleTag,
   type WorkKind,
 } from "@/lib/config";
-import { CoexistenceNodesReview } from "@/components/CoexistenceNodes";
-import type { CoexistenceNodes } from "@/lib/coexistence-nodes";
+import { CoexistenceNodesEditor } from "@/components/CoexistenceNodes";
+import type { CoexistenceNodes, NodeRange } from "@/lib/coexistence-nodes";
 import { ownerThemeStyle } from "@/lib/owner-theme";
 import { cn } from "@/lib/utils";
 
@@ -132,6 +134,22 @@ function Block({
       {hint ? <p className="choice-hint">{hint}</p> : null}
     </section>
   );
+}
+
+function coexistenceNodeEntry(draft: Draft) {
+  if (draft.coexistenceNodes) return true;
+  if (draft.recurrence !== "once") return false;
+  const title = draft.title.trim();
+  return title === "共处" || title.startsWith("共处 ·") || title.startsWith("共处·");
+}
+
+function nodeRangeOf(draft: Draft): NodeRange {
+  return {
+    date: draft.date,
+    start: draft.start,
+    end: draft.end,
+    ...(draft.endDate && draft.endDate !== draft.date ? { endDate: draft.endDate } : {}),
+  };
 }
 
 function Chip({
@@ -216,6 +234,8 @@ export function ScheduleEditor({
   };
 
   const themeOwner = soloMode ? "self" : draft.owner;
+  const nodesPinned = useRef(false);
+  if (coexistenceNodeEntry(draft)) nodesPinned.current = true;
 
   return (
     <div
@@ -224,21 +244,27 @@ export function ScheduleEditor({
       data-owner={themeOwner}
     >
       <div className="flex flex-col gap-6 lg:pr-8">
-        {draft.coexistenceNodes ? (
-          <CoexistenceNodesReview
-            range={{
-              date: draft.date,
-              start: draft.start,
-              end: draft.end,
-              ...(draft.endDate && draft.endDate !== draft.date
-                ? { endDate: draft.endDate }
-                : {}),
-            }}
-            nodes={draft.coexistenceNodes}
-            onChange={(nodes) =>
-              setDraft((prev) => ({ ...prev, coexistenceNodes: nodes }))
-            }
-          />
+        {nodesPinned.current ? (
+          <div className="flex flex-col gap-2">
+            <div className="choice-label">
+              {choiceIcon(Diamond)}
+              <span>节点</span>
+            </div>
+            <CoexistenceNodesEditor
+              range={nodeRangeOf(draft)}
+              nodes={draft.coexistenceNodes}
+              onChange={(nodes) =>
+                setDraft((prev) => {
+                  if (!nodes) {
+                    const next = { ...prev };
+                    delete next.coexistenceNodes;
+                    return next;
+                  }
+                  return { ...prev, coexistenceNodes: nodes };
+                })
+              }
+            />
+          </div>
         ) : null}
         {!soloMode ? (
           <OwnerChoices

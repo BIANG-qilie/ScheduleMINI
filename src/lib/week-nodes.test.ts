@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ScheduleItem } from "@/lib/config";
+import { clockToCycleMinutes, type ScheduleItem } from "@/lib/config";
 import { weekNodeLabel, weekNodeSlices } from "@/lib/week-nodes";
 
 function item(patch: Partial<ScheduleItem> = {}): ScheduleItem {
@@ -89,5 +89,50 @@ describe("周视图共处节点", () => {
     expect(slices?.map((slice) => slice.rangeLabel).join(" ")).not.toMatch(/次日/);
     const visible = slices!.reduce((sum, slice) => sum + slice.height, 0);
     expect(visible).toBeCloseTo(100, 5);
+  });
+
+  it("同一列的次日凌晨仍按节点切开，并写成日期", () => {
+    const slices = weekNodeSlices({
+      item: item({
+        start: "14:49",
+        end: "00:32",
+        coexistenceNodes: {
+          cuts: ["15:45"],
+          texts: ["前半", "酒店玩玩吃吃喝喝"],
+        },
+      }),
+      dateKey: "2026-12-14",
+      gridStartHour: 7,
+      startMin: clockToCycleMinutes("00:00", 7),
+      endMin: clockToCycleMinutes("00:32", 7),
+    });
+    expect(slices).toEqual([
+      expect.objectContaining({
+        name: "酒店玩玩吃吃喝喝",
+        rangeLabel: "15:45–15日 00:32",
+        color: "#e2447a",
+      }),
+    ]);
+    expect(slices?.map((slice) => slice.rangeLabel).join(" ")).not.toMatch(/次日/);
+  });
+
+  it("续到下一列时仍按起始日写成日期", () => {
+    const slices = weekNodeSlices({
+      item: item({
+        start: "22:00",
+        end: "08:30",
+        coexistenceNodes: {
+          cuts: ["01:00"],
+          texts: ["夜", "晨"],
+        },
+      }),
+      dateKey: "2026-12-15",
+      gridStartHour: 7,
+      startMin: 0,
+      endMin: 90,
+    });
+    expect(slices?.[0]?.name).toBe("晨");
+    expect(slices?.[0]?.rangeLabel).toBe("15日 01:00–15日 08:30");
+    expect(slices?.[0]?.rangeLabel).not.toMatch(/次日/);
   });
 });

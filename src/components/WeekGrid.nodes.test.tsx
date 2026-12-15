@@ -106,6 +106,74 @@ describe("周视图共处色块", () => {
     expect(block?.textContent).not.toMatch(/逛街/);
   });
 
+  it("三十来分钟的一段放得下段名，空内容只显示时段", () => {
+    renderGrid("day", 390, [
+      once({
+        id: "short",
+        start: "14:00",
+        end: "18:00",
+        title: "共处",
+        coexistenceNodes: {
+          cuts: ["14:38", "15:20"],
+          texts: ["路上", "", "后面"],
+        },
+      }),
+    ]);
+    const block = document.querySelector("[data-item-id='short'][data-node-block]");
+    const segs = [...(block?.querySelectorAll("[data-node-seg]") ?? [])];
+    expect(segs).toHaveLength(3);
+    expect(segs[0]?.textContent).toContain("路上");
+    expect(segs[0]?.textContent).toContain("14:00–14:38");
+    expect(segs[1]?.querySelector("[data-node-name]")).toBeNull();
+    expect(segs[1]?.textContent).toContain("14:38–15:20");
+    expect(segs[1]?.textContent).not.toMatch(/共处/);
+    expect(segs[2]?.textContent).toContain("后面");
+    const diamond = block?.querySelector("[data-node-diamond]");
+    expect(diamond).toBeTruthy();
+    expect(diamond?.closest("[data-node-clip]")).toBeNull();
+    expect(diamond?.closest("[data-node-seg]")).toBeNull();
+  });
+
+  it("七列里跨日续段仍按节点分层", () => {
+    renderGrid("board", 980, [
+      once({
+        id: "night",
+        start: "14:49",
+        end: "00:32",
+        title: "共处",
+        coexistenceNodes: {
+          cuts: ["15:45"],
+          texts: ["前半", "酒店玩玩吃吃喝喝"],
+        },
+      }),
+    ]);
+    const blocks = [
+      ...document.querySelectorAll("[data-item-id='night'][data-node-block]"),
+    ];
+    expect(blocks).toHaveLength(2);
+    const counts = blocks
+      .map((block) => block.querySelectorAll("[data-node-seg]").length)
+      .sort((a, b) => a - b);
+    expect(counts).toEqual([1, 2]);
+    for (const block of blocks) {
+      expect(block.textContent).not.toMatch(/共处/);
+      expect(block.textContent).not.toMatch(/续/);
+      expect(block.textContent).not.toMatch(/次日/);
+    }
+    expect(document.querySelector("[data-item-id='night'][data-block='band-label']")).toBeNull();
+    const lower = blocks.find((block) => block.querySelectorAll("[data-node-seg]").length === 1);
+    expect((lower?.querySelector("[data-node-seg]") as HTMLElement | null)?.style.background).toBe(
+      "rgb(226, 68, 122)",
+    );
+    expect(lower?.textContent).toContain("酒店玩玩吃吃喝喝");
+    expect(lower?.getAttribute("aria-label")).toContain("15日 00:32");
+    expect(lower?.getAttribute("aria-label")).not.toMatch(/次日/);
+    const diamond = blocks
+      .find((block) => block.querySelectorAll("[data-node-seg]").length === 2)
+      ?.querySelector("[data-node-diamond]");
+    expect(diamond?.closest("[data-node-clip]")).toBeNull();
+  });
+
   it("跨日时段写成日期", () => {
     renderGrid("day", 390, [
       once({

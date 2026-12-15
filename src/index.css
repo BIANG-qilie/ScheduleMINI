@@ -311,11 +311,11 @@ button.grid-card {
   border: 0;
   background: transparent;
   text-align: left;
+  overflow: visible;
 }
 
 .week-node-diamond {
   position: absolute;
-  top: 0;
   left: 8px;
   z-index: 2;
   box-sizing: border-box;
