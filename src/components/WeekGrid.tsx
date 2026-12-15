@@ -172,6 +172,13 @@ function spineInk(hex: string) {
   return `color-mix(in oklab, ${hex} 40%, var(--color-ink-muted))`;
 }
 
+/** 周视图里的共处：有节点，或标题就是共处。别的共同日程不算。 */
+function weekCoexistence(item: Pick<ScheduleItem, "title" | "coexistenceNodes">) {
+  if (item.coexistenceNodes) return true;
+  const title = item.title.trim();
+  return title === "共处" || title.startsWith("共处 ·") || title.startsWith("共处·");
+}
+
 /** 一行大约 15px。段名和时段一起大约 26px。再矮或再窄就只留颜色。 */
 function nodeCopy(slice: WeekNodeSlice, heightPx: number, widthPx: number) {
   const canName = Boolean(slice.name) && widthPx >= 56 && heightPx >= 15;
@@ -188,46 +195,31 @@ function NodeFace({
   slices,
   height,
   width,
-  dot,
 }: {
   slices: WeekNodeSlice[];
   height: number;
   width: number;
-  dot: string;
 }) {
   return (
-    <>
-      <div data-node-clip="" className="absolute inset-0 z-0 overflow-hidden rounded-lg">
-        {slices.map((slice, index) => {
-          const px = (slice.height / 100) * height;
-          const { name, time } = nodeCopy(slice, px, width);
-          return (
-            <div
-              key={slice.key}
-              data-node-seg=""
-              className="absolute inset-x-0 overflow-hidden"
-              style={{
-                top: `${slice.top}%`,
-                height: `${slice.height}%`,
-                background: slice.color,
-                color: slice.light ? "#fff" : "var(--color-ink)",
-                borderTop: index > 0 ? "1.5px solid rgba(255,255,255,0.92)" : undefined,
-              }}
-            >
-              {index === 0 ? (
-                <span
-                  data-node-owner=""
-                  className="absolute left-2 top-2 h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: dot }}
-                />
-              ) : null}
-              {name || time ? (
-                <div
-                  className={cn(
-                    "pointer-events-none flex h-full max-h-full flex-col justify-center overflow-hidden px-2.5",
-                    index === 0 ? "pl-5" : "pl-4",
-                  )}
-                >
+    <div data-node-clip="" className="absolute inset-0 z-0 overflow-hidden rounded-lg">
+      {slices.map((slice, index) => {
+        const px = (slice.height / 100) * height;
+        const { name, time } = nodeCopy(slice, px, width);
+        return (
+          <div
+            key={slice.key}
+            data-node-seg=""
+            className="absolute inset-x-0 overflow-hidden"
+            style={{
+              top: `${slice.top}%`,
+              height: `${slice.height}%`,
+              background: slice.color,
+              color: slice.light ? "#fff" : "var(--color-ink)",
+              borderTop: index > 0 ? "1.5px solid rgba(255,255,255,0.92)" : undefined,
+            }}
+          >
+            {name || time ? (
+              <div className="pointer-events-none flex h-full max-h-full flex-col justify-center overflow-hidden px-2.5 pl-4">
                   {name ? (
                     <p data-node-name="" className="truncate text-[12.5px] font-medium leading-none">
                       {name}
@@ -252,19 +244,7 @@ function NodeFace({
             </div>
           );
         })}
-      </div>
-      {slices.map((slice, index) =>
-        index > 0 ? (
-          <span
-            key={`cut-${slice.key}`}
-            className="week-node-diamond"
-            data-node-diamond=""
-            style={{ top: `${slice.top}%` }}
-            aria-hidden
-          />
-        ) : null,
-      )}
-    </>
+    </div>
   );
 }
 
@@ -756,7 +736,6 @@ export function WeekGrid({
                               slices={nodeSlices}
                               height={Math.max(0, height - 4)}
                               width={nodeWidth}
-                              dot={color}
                             />
                           </button>
                         </div>,
@@ -808,12 +787,15 @@ export function WeekGrid({
                           style={{ left: spine * 8 + 6 + replayInset, top: labelTop }}
                           {...bindItem(item)}
                         >
-                          <span
-                            className="h-1.5 w-1.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: color }}
-                            title={ownerLabel(item, couple)}
-                            aria-label={ownerLabel(item, couple)}
-                          />
+                          {weekCoexistence(item) ? null : (
+                            <span
+                              data-owner-dot=""
+                              className="h-1.5 w-1.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: color }}
+                              title={ownerLabel(item, couple)}
+                              aria-label={ownerLabel(item, couple)}
+                            />
+                          )}
                           {head ? null : (
                             <span className="shrink-0 text-[var(--color-ink-muted)]">
                               续
@@ -899,7 +881,6 @@ export function WeekGrid({
                             slices={nodeSlices}
                             height={height}
                             width={nodeWidth}
-                            dot={color}
                           />
                         </button>,
                       );
@@ -941,15 +922,18 @@ export function WeekGrid({
                             roomy ? "h-full items-start" : "h-full w-full items-center",
                           )}
                         >
-                          <span
-                            className={cn(
-                              "h-1.5 w-1.5 shrink-0 rounded-full",
-                              roomy && "mt-[5px]",
-                            )}
-                            style={{ backgroundColor: color }}
-                            title={ownerLabel(item, couple)}
-                            aria-label={ownerLabel(item, couple)}
-                          />
+                          {weekCoexistence(item) ? null : (
+                            <span
+                              data-owner-dot=""
+                              className={cn(
+                                "h-1.5 w-1.5 shrink-0 rounded-full",
+                                roomy && "mt-[5px]",
+                              )}
+                              style={{ backgroundColor: color }}
+                              title={ownerLabel(item, couple)}
+                              aria-label={ownerLabel(item, couple)}
+                            />
+                          )}
                           <div
                             className={cn(
                               "min-w-0",
@@ -1082,13 +1066,16 @@ export function WeekGrid({
                         style={{ top: placedChip.top, left: REPLAY_CHIP_RAIL_LEFT }}
                         {...bindItem(entry.item)}
                       >
-                        <span
-                          className="replay-chip-dot"
-                          data-replay-dot=""
-                          data-owner={itemOwner(entry.item)}
-                          style={roleDotStyle}
-                          aria-hidden
-                        />
+                        {weekCoexistence(entry.item) ? null : (
+                          <span
+                            className="replay-chip-dot"
+                            data-replay-dot=""
+                            data-owner-dot=""
+                            data-owner={itemOwner(entry.item)}
+                            style={roleDotStyle}
+                            aria-hidden
+                          />
+                        )}
                         {placedChip.label ? (
                           <span
                             className={cn(
