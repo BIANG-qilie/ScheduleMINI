@@ -1223,6 +1223,7 @@ export function SettingsPage() {
               onDeleteAnniversary={(id) => void deleteAnniversary(id)}
               onSetCountdown={(id, on) => void setItemCountdown(id, on)}
               dayOverrides={config.dayOverrides}
+              config={config}
               onOpenDay={(dateKey) => setMemoryDate(dateKey)}
               onOpenSettings={() => openSettings(narrow ? null : "us")}
             />
