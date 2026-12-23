@@ -1,0 +1,54 @@
+name: Try-out Windows
+
+# 只把 NSIS 安装包作为工作流产物传出来。不创建 Release，不打 tag，
+# 不写 latest.json，不上传镜像。
+on:
+  push:
+    branches:
+      - cursor/tryout-win-preview-6d02
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Bundle semver
+        run: node scripts/prepare-bundle-version.mjs
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Skip updater signatures
+        run: node -e "require('fs').writeFileSync('src-tauri/tryout-bundle.json', JSON.stringify({ bundle: { createUpdaterArtifacts: false } }, null, 2) + '\n')"
+
+      - name: Build NSIS
+        run: npx tauri build --bundles nsis --config src-tauri/ci-version.json --config src-tauri/tryout-bundle.json
+
+      - name: Verify installer
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(src-tauri/target/release/bundle/nsis/*.exe)
+          test "${#files[@]}" -gt 0
+          ls -l src-tauri/target/release/bundle/nsis
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schedulemini-windows-tryout
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
