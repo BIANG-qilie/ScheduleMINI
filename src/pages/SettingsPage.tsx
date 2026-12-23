@@ -1223,6 +1223,7 @@ export function SettingsPage() {
               onDeleteAnniversary={(id) => void deleteAnniversary(id)}
               onSetCountdown={(id, on) => void setItemCountdown(id, on)}
               dayOverrides={config.dayOverrides}
+              config={config}
               onOpenDay={(dateKey) => setMemoryDate(dateKey)}
               onOpenSettings={() => openSettings(narrow ? null : "us")}
             />
@@ -1898,6 +1899,7 @@ export function SettingsPage() {
       >
         <Suspense fallback={<p className="editor-loading">正在打开…</p>}>
         <ScheduleEditor
+            key={draft.id ?? "new"}
             draft={draft}
             setDraft={setDraft}
             soloMode={config.soloMode}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Flag, Heart, Hexagon, List } from "lucide-react";
+import { BarChart3, ChevronLeft, ChevronRight, Flag, Heart, Hexagon, List } from "lucide-react";
+import { SummaryPage } from "@/components/SummaryPage";
 import { readAnniversary, type Anniversary } from "@/lib/anniversary";
 import {
   formatImportWhen,
@@ -11,6 +12,7 @@ import {
 import {
   formatDateKey,
   itemDisplayTitle,
+  type AppConfig,
   type DayOverride,
   type ScheduleItem,
 } from "@/lib/config";
@@ -25,7 +27,8 @@ export type ToolsRoute =
   | { name: "anniversary"; id: string }
   | { name: "countdowns" }
   | { name: "countdown-import" }
-  | { name: "countdown"; id: string };
+  | { name: "countdown"; id: string }
+  | { name: "summary" };
 
 function useNow(active: boolean) {
   const [now, setNow] = useState(() => new Date());
@@ -168,6 +171,7 @@ export function ToolsPages({
   onOpenSettings,
   onOpenDay,
   dayOverrides = {},
+  config,
 }: {
   route: ToolsRoute;
   onRoute: (route: ToolsRoute) => void;
@@ -179,6 +183,7 @@ export function ToolsPages({
   onOpenSettings: () => void;
   onOpenDay?: (dateKey: string) => void;
   dayOverrides?: Record<string, DayOverride>;
+  config: AppConfig;
 }) {
   const ticking =
     route.name === "countdowns" ||
@@ -202,6 +207,7 @@ export function ToolsPages({
       { label: "列表", icon: List, route: { name: "list" } as const },
       { label: "纪念日", icon: Heart, route: { name: "anniversaries" } as const },
       { label: "倒数日", icon: Flag, route: { name: "countdowns" } as const },
+      { label: "汇总总结", icon: BarChart3, route: { name: "summary" } as const },
     ];
     return (
       <div className="tools-page">
@@ -227,6 +233,10 @@ export function ToolsPages({
         </div>
       </div>
     );
+  }
+
+  if (route.name === "summary") {
+    return <SummaryPage config={config} onBack={() => onRoute({ name: "hub" })} />;
   }
 
   if (route.name === "anniversaries") {
