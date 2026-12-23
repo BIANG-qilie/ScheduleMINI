@@ -1898,6 +1898,7 @@ export function SettingsPage() {
       >
         <Suspense fallback={<p className="editor-loading">正在打开…</p>}>
         <ScheduleEditor
+            key={draft.id ?? "new"}
             draft={draft}
             setDraft={setDraft}
             soloMode={config.soloMode}
