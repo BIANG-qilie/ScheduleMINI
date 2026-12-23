@@ -33,9 +33,6 @@ jobs:
 
       - run: npm ci
 
-      - name: Skip updater signatures
-        run: node -e "require('fs').writeFileSync('src-tauri/tryout-bundle.json', JSON.stringify({ bundle: { createUpdaterArtifacts: false } }, null, 2) + '\n')"
-
       - name: Build NSIS
         run: npx tauri build --bundles nsis --config src-tauri/ci-version.json --config src-tauri/tryout-bundle.json
 
