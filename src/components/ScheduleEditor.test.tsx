@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -52,12 +52,15 @@ function Editor({
   initial,
   couple,
   onHeart = () => undefined,
+  probe,
 }: {
   initial?: Partial<Draft>;
   couple: CoupleIdentity;
   onHeart?: () => void;
+  probe?: { current: Draft | null };
 }) {
   const [value, setValue] = useState(() => draft(initial));
+  if (probe) probe.current = value;
   return (
     <ScheduleEditor
       draft={value}
@@ -81,11 +84,13 @@ function Editor({
   );
 }
 
-describe("共处节点回看", () => {
-  it("点开一段能看到起止、内容和时长", async () => {
+describe("编辑日程里的共处节点", () => {
+  it("能改每一段、加分割点、移动并去掉分割点", async () => {
     const user = userEvent.setup();
+    const probe = { current: null as Draft | null };
     render(
       <Editor
+        probe={probe}
         couple={defaultCouple()}
         initial={{
           recurrence: "once",
@@ -93,7 +98,7 @@ describe("共处节点回看", () => {
           endDate: "2026-12-13",
           start: "16:40",
           end: "18:21",
-          title: "共处",
+          title: "晚饭",
           coexistenceNodes: {
             cuts: ["17:10", "18:00"],
             texts: ["散步", "吃饭", "回家"],
@@ -102,17 +107,31 @@ describe("共处节点回看", () => {
       />,
     );
     expect(screen.getByText("节点")).toBeTruthy();
-    const segment = screen.getByRole("button", { name: "17:10–18:00 吃饭 50 分钟" });
-    expect(segment.textContent).not.toContain("吃饭");
-    await user.click(segment);
-    const pop = document.querySelector(".coex-node-pop");
-    expect(pop?.textContent).toContain("17:10–18:00");
-    expect(pop?.textContent).toContain("吃饭");
-    expect(pop?.textContent).toContain("50 分钟");
+    expect(screen.getByRole("button", { name: /^分割点$/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /17:10–18:00 吃饭/ })).toBeNull();
+
+    const text = screen.getByLabelText("17:10–18:00") as HTMLInputElement;
+    expect(text.value).toBe("吃饭");
+    await user.clear(text);
+    await user.type(text, "夜宵");
+    expect(probe.current?.coexistenceNodes?.texts[1]).toBe("夜宵");
+
+    await user.click(screen.getByRole("button", { name: /^分割点$/ }));
+    expect(probe.current?.coexistenceNodes?.cuts).toHaveLength(3);
+
+    await user.click(screen.getByRole("button", { name: "分割点 17:10" }));
+    fireEvent.change(screen.getByLabelText("分割点时间"), {
+      target: { value: "17:20" },
+    });
+    expect(probe.current?.coexistenceNodes?.cuts).toContain("17:20");
+    expect(probe.current?.coexistenceNodes?.cuts).not.toContain("17:10");
+
+    await user.click(screen.getByRole("button", { name: "去掉这个分割点" }));
+    expect(probe.current?.coexistenceNodes?.cuts).not.toContain("17:20");
+    expect(probe.current?.coexistenceNodes?.texts.join(" ")).toContain("夜宵");
   });
 
-  it("跨日轴标出日期，点中一段时上方仍是这一段的起止", async () => {
-    const user = userEvent.setup();
+  it("跨日轴标出日期", () => {
     render(
       <Editor
         couple={defaultCouple()}
@@ -133,8 +152,29 @@ describe("共处节点回看", () => {
     expect(document.querySelector(".coex-axis-label.is-start")?.textContent).toBe("21:23");
     expect(document.querySelector(".coex-axis-label.is-end")?.textContent).toBe("14日 15:04");
     expect(screen.getByText("14日 01:47")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: /14日 01:47–14日 15:04/ }));
-    expect(document.querySelector(".coex-node-pop")?.textContent).toContain("14日 01:47–14日 15:04");
+    expect(screen.getByLabelText("01:47–15:04")).toBeTruthy();
+  });
+
+  it("共处写进日程后没有分割点也能再加", async () => {
+    const user = userEvent.setup();
+    const probe = { current: null as Draft | null };
+    render(
+      <Editor
+        probe={probe}
+        couple={defaultCouple()}
+        initial={{
+          recurrence: "once",
+          date: "2026-12-14",
+          endDate: "2026-12-15",
+          start: "14:49",
+          end: "00:32",
+          title: "共处",
+        }}
+      />,
+    );
+    expect(screen.getByText("节点")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /^分割点$/ }));
+    expect(probe.current?.coexistenceNodes?.cuts).toHaveLength(1);
   });
 
   it("靠近开始的分割点时间不画在轴上", () => {
@@ -196,6 +236,14 @@ describe("共处节点回看", () => {
 
   it("没有节点时不出现这一栏", () => {
     render(<Editor couple={defaultCouple()} />);
+    expect(screen.queryByText("节点")).toBeNull();
+    cleanup();
+    render(
+      <Editor
+        couple={defaultCouple()}
+        initial={{ title: "共处", recurrence: "weekly" }}
+      />,
+    );
     expect(screen.queryByText("节点")).toBeNull();
   });
 });
